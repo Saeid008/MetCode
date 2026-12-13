@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.SpinnerAdapter
+import android.widget.BaseAdapter
 import android.widget.Filter
 import android.widget.TextView
 
@@ -19,14 +21,14 @@ class Choice(val code: String, val desc: String, val label: String = code) {
 class ChoiceAdapter(context: Context, items: List<Choice>, private val iconDir: String? = null) :
     ArrayAdapter<Choice>(context, R.layout.spinner_item, items) {
 
-    init { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
 
     override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
         val v = super.getDropDownView(position, convertView, parent) as TextView
         val c = getItem(position)!!
         v.text = if (c.desc.isEmpty()) c.label else "${c.code} \u2014 ${c.desc}"
         v.isSingleLine = false
-        v.maxLines = 5
+        v.maxLines = 8
         v.ellipsize = null
         if (iconDir != null) {
             // small picture before the text: assets/icons/<iconDir>/<code>.png
@@ -42,13 +44,17 @@ class ChoiceAdapter(context: Context, items: List<Choice>, private val iconDir: 
 
 /** Small pictures for the lists of a3, ww, W1 and W2: assets/icons/a3/0.png, assets/icons/ww/00.png, assets/icons/past/0.png ("/" is slash.png). */
 object Icons {
+    /** assets/icons/<dir>/<code>.png (or .jpg); the code "/" is the file "slash". Returns null when there is no file. */
     fun get(c: Context, dir: String, code: String): Drawable? {
         val name = if (code == "/") "slash" else code
-        return try {
-            val bmp = c.assets.open("icons/$dir/$name.png").use { BitmapFactory.decodeStream(it) } ?: return null
-            val size = (28 * c.resources.displayMetrics.density).toInt()
-            BitmapDrawable(c.resources, bmp).apply { setBounds(0, 0, size, size) }
-        } catch (_: Exception) { null }
+        for (ext in arrayOf("png", "jpg", "jpeg")) {
+            try {
+                val bmp = c.assets.open("icons/$dir/$name.$ext").use { BitmapFactory.decodeStream(it) } ?: continue
+                val size = (28 * c.resources.displayMetrics.density).toInt()
+                return BitmapDrawable(c.resources, bmp).apply { setBounds(0, 0, size, size) }
+            } catch (_: Exception) {}
+        }
+        return null
     }
 }
 
@@ -67,13 +73,19 @@ class DirectionAdapter(context: Context) : ArrayAdapter<String>(context, R.layou
 }
 
 /** Plain text list (N, unit, cloud type...) with the app text size and font. */
-class StyledArrayAdapter(context: Context, items: List<String>, layout: Int = R.layout.spinner_item) :
+class StyledArrayAdapter(context: Context, items: List<String>, layout: Int = R.layout.spinner_item, private val iconDir: String? = null) :
     ArrayAdapter<String>(context, layout, items) {
-    init { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
         Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
-    override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
-        Style.styleInput(context, super.getDropDownView(position, convertView, parent) as TextView)
+    override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+        val v = super.getDropDownView(position, convertView, parent) as TextView
+        if (iconDir != null) {
+            v.setCompoundDrawablesRelative(Icons.get(context, iconDir, getItem(position) ?: ""), null, null, null)
+            v.compoundDrawablePadding = (10 * context.resources.displayMetrics.density).toInt()
+        }
+        return Style.styleInput(context, v)
+    }
 }
 
 /** List for the snow boxes: always shows every item, and picking one puts only its code into the box. */

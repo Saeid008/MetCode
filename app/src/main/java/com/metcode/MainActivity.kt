@@ -284,11 +284,11 @@ class MainActivity : BaseActivity() {
     // ------------------------------------------- dropdowns with descriptions (app language)
 
     private fun setupChoices() {
-        val w = (320 * resources.displayMetrics.density).toInt()
+        val w = minOf((320 * resources.displayMetrics.density).toInt(), resources.displayMetrics.widthPixels - (24 * resources.displayMetrics.density).toInt())
         fun fill(sp: Spinner, items: List<Choice>, icons: String? = null) { sp.adapter = ChoiceAdapter(this, items, icons); sp.dropDownWidth = w }
         fill(binding.spA3, Choices.a3, "a3")
-        fill(binding.spE, Choices.e)
-        fill(binding.spEPrime, Choices.ePrime)
+        fill(binding.spE, Choices.e, "e")
+        fill(binding.spEPrime, Choices.ePrime, "eprime")
         fill(binding.spH, Choices.h)
         fill(binding.spWW, Choices.ww, "ww")
         fill(binding.spIW, Choices.iw)
@@ -296,12 +296,12 @@ class MainActivity : BaseActivity() {
         fill(binding.spIX, Choices.ix)
         fill(binding.spW1, Choices.past, "past")
         fill(binding.spW2, Choices.past, "past")
-        fun plain(sp: Spinner, items: List<String>) {
+        fun plain(sp: Spinner, items: List<String>, icons: String? = null) {
             val keep = sp.selectedItemPosition
-            sp.adapter = StyledArrayAdapter(this, items)
+            sp.adapter = StyledArrayAdapter(this, items, iconDir = icons)
             if (keep in items.indices) sp.setSelection(keep)
         }
-        plain(binding.spN, resources.getStringArray(R.array.n_values).toList())
+        plain(binding.spN, resources.getStringArray(R.array.n_values).toList(), "n")
         binding.spVisUnit.adapter = StyledArrayAdapter(this, resources.getStringArray(R.array.vis_units).toList(), R.layout.spinner_item_compact)
         binding.spVisUnit.setSelection(0)
         for (sp in layerTypeSpinners) plain(sp, resources.getStringArray(R.array.cloud_types).toList())
@@ -419,6 +419,7 @@ class MainActivity : BaseActivity() {
         show(binding.pageStation, id == 2)
         show(binding.pageMinMx, id == 3)
         show(binding.codePanel, id != 3)
+        show(binding.codePanelMm, id == 3)
         binding.navHome.isSelected = id == 0
         binding.navReports.isSelected = id == 1
         binding.navStation.isSelected = id == 2
@@ -475,13 +476,19 @@ class MainActivity : BaseActivity() {
 
     private fun mmHour(): Int? = binding.etHour.int()?.takeIf { it in 0..23 }
 
+    /** 0 = the morning report (boxes shown from 00 to 09 UTC), 1 = the maximum temperature report (09 to 00 UTC). */
+    private fun mmSection(): Int? = mmHour()?.let { if (it < 9) 0 else 1 }
+
+    /** The hour the report is saved with: 05 UTC for the morning report, 12 UTC for the maximum temperature report. */
+    private fun mmReportHour(): Int? = when (mmSection()) { 0 -> 5; 1 -> 12; else -> null }
+
     private fun setupMinMx() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
         binding.tvNavMinMx.text = "MinMx"
         binding.tvMinMxTitle.text = Td("mm_title", "MinMx Report", "گزارش MinMx")
-        binding.tvMmT05.text = Td("mm_t05", "05 UTC: humidity, minimum temperature and maximum wind", "ساعت 05 UTC: رطوبت، کمینهٔ دما و بیشینهٔ باد")
-        binding.tvMmT12.text = Td("mm_t12", "12 UTC: maximum temperature", "ساعت 12 UTC: بیشینهٔ دما")
-        binding.tvMmNone.text = Td("mm_none", "The MinMx report is made at 05 UTC and 12 UTC. Change the hour on the Home page.", "گزارش MinMx در ساعت 05 و 12 UTC تهیه می‌شود. ساعت را در صفحه خانه تغییر دهید.")
+        binding.tvMmT05.text = Td("mm_t05", "Morning report (05 UTC): humidity, minimum temperature, maximum wind", "گزارش صبح (05 UTC): رطوبت، کمینهٔ دما و بیشینهٔ باد")
+        binding.tvMmT12.text = Td("mm_t12", "Report 12 UTC: maximum temperature", "گزارش 12 UTC: بیشینهٔ دما")
+        binding.tvMmNone.text = Td("mm_none", "Enter the hour on the Home page first. From 00 to 09 UTC the morning report boxes are shown, from 09 to 00 UTC the maximum temperature box.", "ابتدا ساعت را در صفحه خانه وارد کنید. از 00 تا 09 UTC کادرهای گزارش صبح و از 09 تا 00 UTC کادر بیشینهٔ دما نمایش داده می‌شود.")
         binding.tvMmL1.text = Td("mm_maxrh", "Max Humidity (%)", "بیشینهٔ رطوبت (%)")
         binding.tvMmL2.text = Td("mm_minrh", "Min Humidity (%)", "کمینهٔ رطوبت (%)")
         binding.tvMmL3.text = Td("mm_mint", "Min Temp (°C)", "کمینهٔ دما (°C)")
@@ -503,9 +510,9 @@ class MainActivity : BaseActivity() {
     /** 05 UTC shows five boxes, 12 UTC only Max Temp; the boxes are filled from the saved reports of the last 24 hours. */
     private fun updateMinMxPage() {
         val h = mmHour()
-        show(binding.secMm05, h == 5)
-        show(binding.secMm12, h == 12)
-        show(binding.tvMmNone, h != 5 && h != 12)
+        show(binding.secMm05, mmSection() == 0)
+        show(binding.secMm12, mmSection() == 1)
+        show(binding.tvMmNone, h == null)
         binding.tvMmHour.text = Td("mm_hour", "Report hour", "ساعت گزارش") + ": " + (if (h == null) "--" else "%02d:00 UTC".format(h))
         autofillMinMx(h)
         binding.tvMinMxOut.text = minMxCode()
@@ -520,14 +527,15 @@ class MainActivity : BaseActivity() {
 
     private fun autofillMinMx(h: Int?) {
         val day = binding.etDay.int()
-        if (selectedStationName.isEmpty() || day == null || (h != 5 && h != 12)) return
+        val rep = mmReportHour()
+        if (selectedStationName.isEmpty() || day == null || rep == null) return
         fun key(c: Calendar) = (((c.get(Calendar.YEAR) * 100L + c.get(Calendar.MONTH) + 1) * 100L + c.get(Calendar.DAY_OF_MONTH)) * 100L + c.get(Calendar.HOUR_OF_DAY))
-        val lo = key(history.timeKey(day, h!!, 24).second)
-        val hi = key(history.timeKey(day, h!!, 0).second)
+        val lo = key(history.timeKey(day, rep, 24).second)
+        val hi = key(history.timeKey(day, rep, 0).second)
         val rs = ReportStore.load(this).filter { it.station == selectedStationName && it.kind == "synop" && it.sortKey > lo && it.sortKey <= hi }
         fun num(r: Report, k: String): Double? = parseNumber(r.fields.optString(k))
         val temps = rs.mapNotNull { it.dry }
-        if (h == 5) {
+        if (rep == 5) {
             val rh = rs.mapNotNull { num(it, "rh") }
             val wind = rs.filter { num(it, "ff") != null }.maxByOrNull { num(it, "ff")!! }
             autoFillBox("mmMaxRh", binding.etMmMaxRh, rh.maxOrNull()?.f1())
@@ -544,7 +552,7 @@ class MainActivity : BaseActivity() {
     private fun minMxCode(): String {
         val wmo = binding.etSynopCode.text.toString().trim().ifEmpty { "/////" }
         fun rh(prefix: String, f: EditText) = f.num()?.let { prefix + "%03d".format(Math.round(it).toInt().coerceIn(0, 100)) } ?: (prefix.take(1) + "////")
-        val groups = when (mmHour()) {
+        val groups = when (mmReportHour()) {
             5 -> listOf(
                 binding.etMmMinT.num()?.let { SynopEncoder.groupTmin(it) } ?: "2////",
                 rh("30", binding.etMmMaxRh),
@@ -560,7 +568,7 @@ class MainActivity : BaseActivity() {
 
     private fun saveMinMx(quiet: Boolean): Boolean {
         val day = binding.etDay.int()
-        val hour = mmHour()
+        val hour = mmReportHour()
         val code = minMxCode()
         if (selectedStationName.isEmpty() || day == null || hour == null || code.isEmpty()) {
             if (!quiet) Toast.makeText(this, Td("report_no", "Select a station and fill in the report first", "ابتدا ایستگاه را انتخاب و گزارش را تکمیل کنید"), Toast.LENGTH_SHORT).show()
