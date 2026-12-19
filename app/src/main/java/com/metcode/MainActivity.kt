@@ -64,6 +64,8 @@ class MainActivity : BaseActivity() {
     /** RH typed by the observer = RH is the source and WT is calculated; otherwise WT is the source. */
     private var primaryIsRH = false
     private var visInMeters = false
+    /** True when the observer has entered ppp3 manually instead of deriving it from earlier QFE values. */
+    private var manualTendency = false
 
     private var currentSynop = ""
     private var currentMetar = ""
@@ -462,11 +464,12 @@ class MainActivity : BaseActivity() {
         req(binding.etDd, blank(binding.etDd))
         req(binding.etFf, blank(binding.etFf))
         req(binding.spA3.parent as View, spinnerText(binding.spA3) == "/")
-        req(binding.etPpp3, blank(binding.etPpp3))
-        // the three earlier pressures (for the pressure tendency) and the rain amount of this hour
-        req(binding.etP1, blank(binding.etP1))
-        req(binding.etP2, blank(binding.etP2))
-        req(binding.etP3, blank(binding.etP3))
+        val hasPpp3 = binding.etPpp3.num() != null
+        req(binding.etPpp3, !hasPpp3)
+        // Either enter ppp3 directly, or provide the earlier QFE values for automatic calculation.
+        req(binding.etP1, !hasPpp3 && blank(binding.etP1))
+        req(binding.etP2, !hasPpp3 && blank(binding.etP2))
+        req(binding.etP3, !hasPpp3 && blank(binding.etP3))
         fun shown(f: EditText) = (f.parent as View).visibility == View.VISIBLE
         req(binding.etR1h, shown(binding.etR1h) && blank(binding.etR1h))
         req(binding.etR6h, shown(binding.etR6h) && blank(binding.etR6h))
@@ -971,9 +974,17 @@ class MainActivity : BaseActivity() {
         binding.etP1.addTextChangedListener(w)
         binding.etP2.addTextChangedListener(w)
         binding.etP3.addTextChangedListener(w)
+        // A numeric value typed directly into ppp3 is an explicit observer override.
+        // Clearing it restores automatic calculation from the current and earlier QFE values.
+        binding.etPpp3.addTextChangedListener(watcher {
+            manualTendency = binding.etPpp3.num() != null
+            if (!manualTendency) updateTendency()
+        })
     }
 
     private fun updateTendency() {
+        // Do not replace an explicitly entered ppp3 value when QFE or the earlier values change.
+        if (manualTendency) return
         val now = binding.etQFE.num()
         val p1 = binding.etP1.num()
         val p2 = binding.etP2.num()
