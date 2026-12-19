@@ -1,8 +1,6 @@
 # MetCode
 
-[فارسی](README.fa.md)
-
-## English
+## English / [فارسی](README.fa.md)
 
 **SYNOP & METAR Encoder**
 
