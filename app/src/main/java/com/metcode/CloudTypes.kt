@@ -96,8 +96,12 @@ object CloudTypes {
      * WMO-No. 306, FM 12, Regulation 12.4.10.6(a): when different genera
      * have bases at the same level, C identifies the genus with the greatest
      * amount; if their amounts are equal, the highest applicable C figure
-     * is reported. The combined AC,AS7 entry supplies one shared layer
-     * amount, so its equal-amount tie-break is As (C=4), not Ac (C=3).
+     * is reported.
+     *
+     * The combined AC,AS7 UI choice stores one shared layer amount and does
+     * not record separate Ac and As amounts. MetCode therefore uses As (C=4)
+     * as the deterministic equal-amount fallback, matching AWSPlus. If the
+     * observer knows one genus predominates, WMO requires that genus instead.
      *
      * This does not change the separate low/medium/high cloud-table value:
      * AC,AS7 remains CM=7 in [legend].
