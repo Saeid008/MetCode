@@ -188,18 +188,21 @@ object SynopEncoder {
     fun groupSunshine(hours: Double): String = "55%03d".format(Math.round(hours * 10).toInt().coerceIn(0, 999))
 
     /**
-     * Fresh snow: time-reference group followed by 931SS.
-     * The code input uses the AWSPlus style: 0-400 cm as is, 1097 (<0.1 cm), 1098 (>400 cm), 1099 (not measurable).
-     * SS is the code table value: 0-400 cm -> value, 97/98/99 for the special cases.
+     * Fresh snow: time-reference group followed by 931ss (WMO code table 3870).
+     * The UI stores depth in cm; values 0.1-0.6 cm represent the 1-6 mm entries (91-96).
+     * Values 1097-1099 preserve the special choices: <1 mm, >400 cm, and unmeasurable.
      */
-    const val FRESH_SNOW_TIME_GROUP = "90768" // 24 h reference period, as written in the manual (its example shows 90768)
+    const val FRESH_SNOW_TIME_GROUP = "90768" // 24 h reference period, as written in the national observing guide
 
-    fun groupFreshSnow(input: Int): String {
+    fun groupFreshSnow(input: Double): String {
         val ss = when {
-            input >= 1097 -> input - 1000                              // 97, 98, 99 as typed
-            input in 0..55 -> input                                    // whole cm
-            input in 56..400 -> 50 + (input / 10.0).roundToInt()       // 56-90 = 60-400 cm in 10 cm steps
-            input > 400 -> 98
+            input in 1097.0..1099.0 -> input.toInt() - 1000
+            input in 0.1..0.6 -> 90 + Math.round(input * 10.0).toInt() // 1-6 mm -> 91-96
+            input == 0.0 -> 0                                       // 0 mm -> 00
+            input in 0.7..0.9 -> 1                                 // rounds to 1 cm
+            input in 1.0..55.0 -> Math.round(input).toInt()         // 1-55 cm -> 01-55
+            input in 56.0..400.0 -> 50 + Math.round(input / 10.0).toInt() // 60-400 cm -> 56-90
+            input > 400.0 -> 98
             else -> 99
         }
         return "931%02d".format(ss)
