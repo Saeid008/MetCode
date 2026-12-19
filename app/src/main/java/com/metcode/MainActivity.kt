@@ -89,6 +89,7 @@ class MainActivity : BaseActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         applyUiText(binding.root)
+        alignWindIndicatorLabel()
 
         // Match CL, CM and CH values to the Nh spinner's configured input font and size.
         listOf(binding.tvCL, binding.tvCM, binding.tvCH).forEach {
@@ -222,6 +223,27 @@ class MainActivity : BaseActivity() {
             }
         }
         if (v is ViewGroup) for (i in 0 until v.childCount) applyUiText(v.getChildAt(i))
+    }
+
+    /**
+     * The English IW label uses a smaller font. Keep its reserved label area equal
+     * to Day/Hour so the spinner field remains on the same horizontal baseline.
+     */
+    private fun alignWindIndicatorLabel() {
+        if (Lang.isFa(this)) return
+        binding.pageHome.post {
+            val dayLabel = binding.pageHome.findViewWithTag<TextView>("l_day")
+            val hourLabel = binding.pageHome.findViewWithTag<TextView>("l_hour")
+            val iwLabel = binding.pageHome.findViewWithTag<TextView>("l_iw")
+            val referenceHeight = maxOf(dayLabel?.height ?: 0, hourLabel?.height ?: 0)
+            if (referenceHeight > 0 && iwLabel != null) {
+                val params = iwLabel.layoutParams
+                if (params.height != referenceHeight) {
+                    params.height = referenceHeight
+                    iwLabel.layoutParams = params
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------ menu, language, about
