@@ -67,6 +67,7 @@ out_hint = SYNOP and METAR
 fmt_qfe_utc = %02d:00 UTC
 hint_utc = UTC
 g_rain = Group 6RRRTR (Precipitation mm)
+g_rain24 = Group 7R24R24R24R24 (24-hour precipitation)
 l_r1 = R_1h (mm or TR)
 l_r6 = R_6h (mm or TR)
 l_r24 = R_24h (mm or TR)
