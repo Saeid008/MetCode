@@ -1105,6 +1105,8 @@ class MainActivity : BaseActivity() {
     // ------------------------------------------------- N, h, layers, visibility
 
     private fun setupCloudAndN() {
+        // TR is first in the dropdown, but the default total cloud amount remains 0.
+        setSpinnerValue(binding.spN, "0")
         setSpinnerValue(binding.spH, "/")
         binding.spN.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { onNChanged(); scheduleRefresh() }
