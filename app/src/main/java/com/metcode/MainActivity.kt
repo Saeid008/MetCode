@@ -18,10 +18,8 @@ import android.text.style.StyleSpan
 import android.view.MotionEvent
 import android.view.View
 import android.graphics.Rect
-import android.text.InputType
 import org.json.JSONObject
 import androidx.core.content.ContextCompat
-import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
