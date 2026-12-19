@@ -471,8 +471,9 @@ class MainActivity : BaseActivity() {
         req(binding.etP2, !hasPpp3 && blank(binding.etP2))
         req(binding.etP3, !hasPpp3 && blank(binding.etP3))
         fun shown(f: EditText) = (f.parent as View).visibility == View.VISIBLE
-        req(binding.etR1h, shown(binding.etR1h) && blank(binding.etR1h))
-        req(binding.etR6h, shown(binding.etR6h) && blank(binding.etR6h))
+        req(binding.etR1h, binding.secRainGroup.visibility == View.VISIBLE && shown(binding.etR1h) && blank(binding.etR1h))
+        req(binding.etR6h, binding.secRainGroup.visibility == View.VISIBLE && shown(binding.etR6h) && blank(binding.etR6h))
+        req(binding.etR24h, binding.secRain24Group.visibility == View.VISIBLE && blank(binding.etR24h))
         // temperature: T12, dry bulb, and wet bulb or humidity
         req(binding.etT12, blank(binding.etT12))
         req(binding.etDry, blank(binding.etDry))
@@ -819,7 +820,14 @@ class MainActivity : BaseActivity() {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = scheduleRefresh()
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        for (s in listOf(binding.spH, binding.spE, binding.spEPrime, binding.spA3, binding.spWW, binding.spW1, binding.spW2, binding.spIW, binding.spIR, binding.spTotalSnow, binding.spFresh)) s.onItemSelectedListener = l
+        for (s in listOf(binding.spH, binding.spE, binding.spEPrime, binding.spA3, binding.spWW, binding.spW1, binding.spW2, binding.spIW, binding.spTotalSnow, binding.spFresh)) s.onItemSelectedListener = l
+        binding.spIR.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                applyHourSections(binding.etHour.int())
+                scheduleRefresh()
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
         binding.spIX.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { applyIxLock(); scheduleRefresh() }
             override fun onNothingSelected(p: AdapterView<*>?) {}
@@ -1045,9 +1053,13 @@ class MainActivity : BaseActivity() {
         binding.tvSnowTitle.text = keepTogether(
             if (h == 6 || h < 0) T("g_snow")
             else Td("g_snow_sm", "Group 4Esss (E' & Snow Depth) 9SPSPSPSP (Height of Fresh Snow)", "\u06AF\u0631\u0648\u0647 4Esss (E' \u0648 \u0627\u0631\u062A\u0641\u0627\u0639 \u0628\u0631\u0641) 9SPSPSPSP (\u0627\u0631\u062A\u0641\u0627\u0639 \u0628\u0631\u0641 \u062A\u0627\u0632\u0647)"))
-        show(box(binding.etR1h), h >= 0 && h % 3 != 0)   // SN hours only
-        show(box(binding.etR6h), sm)                     // SM hours only
-        show(box(binding.etR24h), h >= 0 && h % 3 == 0)  // 00, 03, ..., 21
+        val ir = spinnerText(binding.spIR).toIntOrNull()
+        // Group 6 is not used for SI (IR=4); SN uses 1-hour rain and SM uses 6-hour rain.
+        show(binding.secRainGroup, ir != 4)
+        show(box(binding.etR1h), ir == 2)
+        show(box(binding.etR6h), ir == 1 && sm)
+        // Group 7R24R24R24R24 is available only at standard SM/SI synoptic hours.
+        show(binding.secRain24Group, h >= 0 && h % 3 == 0 && (ir == 1 || ir == 4))
     }
 
     private fun fillPhoneTime() {
@@ -1333,7 +1345,9 @@ class MainActivity : BaseActivity() {
         if (hr == 6) binding.etEvap.num()?.let { s3.add(SynopEncoder.groupEvaporation(it)) }
         if (hr == 18) binding.etSun.num()?.let { s3.add(SynopEncoder.groupSunshine(it)) }
         if (ir == 2) s3.add(SynopEncoder.groupPrecip(binding.etR1h.precip(), 5)) // SN hours: 1 h amount in section 3
-        if (hr >= 0 && hr % 3 == 0) SynopEncoder.group7Precip24(binding.etR24h.precip())?.let { s3.add(it) }
+        if (hr >= 0 && hr % 3 == 0 && (ir == 1 || ir == 4)) {
+            SynopEncoder.group7Precip24(binding.etR24h.precip())?.let { s3.add(it) }
+        }
         if (n == "9") {
             binding.etVertVis.int()?.let { s3.add(SynopEncoder.groupVerticalVisibility(it)) }
         } else {
