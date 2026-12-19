@@ -626,12 +626,15 @@ class MainActivity : BaseActivity() {
             return false
         }
         val c = reportTimeCalendar(day, hour, 0)
-        val id = if (editingReportKind == "minmax") editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
-        val fields = snapshotFields().put("_snapshotVersion", editingSnapshotVersion)
+        val sameReportKind = editingReportKind == "minmax"
+        val id = if (sameReportKind) editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
+        val snapshotVersion = if (sameReportKind) editingSnapshotVersion else 1
+        val fields = snapshotFields().put("_snapshotVersion", snapshotVersion)
         ReportStore.upsert(this, Report(id, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
             c.get(Calendar.DAY_OF_MONTH), hour, code, "", null, null, fields, "minmax"))
         editingReportId = id
         editingReportKind = "minmax"
+        editingSnapshotVersion = snapshotVersion
         editingReportYear = c.get(Calendar.YEAR)
         editingReportMonth = c.get(Calendar.MONTH) + 1
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
@@ -670,6 +673,8 @@ class MainActivity : BaseActivity() {
                 .put("c${i + 1}t", spinnerText(layerTypeSpinners[i]))
                 .put("c${i + 1}h", layerHeightFields[i].text.toString())
         }
+        o.put("_primaryIsRH", primaryIsRH)
+        o.put("_manualTendency", manualTendency)
         return o
     }
 
@@ -682,12 +687,15 @@ class MainActivity : BaseActivity() {
             return false
         }
         val c = reportTimeCalendar(day, hour, 0)
-        val id = if (editingReportKind == "synop") editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
-        val fields = snapshotFields().put("_snapshotVersion", editingSnapshotVersion)
+        val sameReportKind = editingReportKind == "synop"
+        val id = if (sameReportKind) editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
+        val snapshotVersion = if (sameReportKind) editingSnapshotVersion else 1
+        val fields = snapshotFields().put("_snapshotVersion", snapshotVersion)
         ReportStore.upsert(this, Report(id, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
             c.get(Calendar.DAY_OF_MONTH), hour, currentSynop, currentMetar, binding.etDry.num(), binding.etQFE.num(), fields))
         editingReportId = id
         editingReportKind = "synop"
+        editingSnapshotVersion = snapshotVersion
         editingReportYear = c.get(Calendar.YEAR)
         editingReportMonth = c.get(Calendar.MONTH) + 1
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
@@ -852,6 +860,7 @@ class MainActivity : BaseActivity() {
         editingSnapshotVersion = r.fields.optInt("_snapshotVersion", 0)
         preserveSavedCodes = editingSnapshotVersion == 0
         preservedMinMxCode = if (r.kind == "minmax" && preserveSavedCodes) r.synop else ""
+        autoFilled.clear()
 
         isRestoringReport = true
         try {
@@ -864,7 +873,11 @@ class MainActivity : BaseActivity() {
             setField(binding.etHour, r.hour.toString())
             if (!r.fields.has("etDry")) setField(binding.etDry, r.dry?.f1() ?: "")
             if (!r.fields.has("etQFE")) setField(binding.etQFE, r.qfe?.f1() ?: "")
+            if (!r.fields.has("spIR")) setSpinnerValue(binding.spIR, irForHour(r.hour).toString())
+            if (!r.fields.has("spIW")) setSpinnerValue(binding.spIW, "1")
             visInMeters = spinnerText(binding.spVisUnit) == "m"
+            primaryIsRH = r.fields.optBoolean("_primaryIsRH", binding.etRH.num() != null && binding.etWet.num() == null)
+            manualTendency = r.fields.optBoolean("_manualTendency", binding.etPpp3.num() != null)
 
             binding.tvReportType.text = if (r.hour in 0..23) typeNameForHour(r.hour) else ""
             applyIxLock()
