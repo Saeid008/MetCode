@@ -54,7 +54,7 @@ cd MetCode
 On Windows:
 
 ```powershell
-.\\gradlew.bat assembleDebug
+.\gradlew.bat assembleDebug
 ```
 
 On macOS or Linux:
@@ -181,7 +181,7 @@ cd MetCode
 در ویندوز:
 
 ```powershell
-.\\gradlew.bat assembleDebug
+.\gradlew.bat assembleDebug
 ```
 
 در مک یا لینوکس:
