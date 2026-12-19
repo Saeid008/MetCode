@@ -1,6 +1,6 @@
 # MetCode
 
-[Persian version](README.fa.md)
+[فارسی](README.fa.md)
 
 ## English
 
