@@ -960,8 +960,11 @@ class MainActivity : BaseActivity() {
 
     private fun scheduleRefresh() {
         if (isRestoringReport) return
-        preserveSavedCodes = false
-        preservedMinMxCode = ""
+        // Editing report-search filters must not invalidate the code of the report being edited.
+        if (binding.pageReports.visibility != View.VISIBLE) {
+            preserveSavedCodes = false
+            preservedMinMxCode = ""
+        }
         handler.removeCallbacks(refreshRunnable)
         handler.postDelayed(refreshRunnable, 40)
     }
