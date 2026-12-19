@@ -50,6 +50,14 @@ class MainActivity : BaseActivity() {
     private lateinit var codeStore: StationCodeStore
     private lateinit var history: HistoryStore
     private val autoFilled = HashMap<String, String>()
+    private var editingReportId: Long? = null
+    private var editingReportKind: String? = null
+    private var editingReportYear: Int? = null
+    private var editingReportMonth: Int? = null
+    private var editingSnapshotVersion: Int = 1
+    private var isRestoringReport = false
+    private var preserveSavedCodes = false
+    private var preservedMinMxCode = ""
 
     private var selectedHeight = 0.0
     private var selectedLatDeg = 0.0
@@ -328,7 +336,9 @@ class MainActivity : BaseActivity() {
             binding.bottomNav.visibility = if (keyboardOpen) View.GONE else View.VISIBLE
         }
         binding.spNh.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { updateCloudDerived(); scheduleRefresh() }
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (!isRestoringReport) { updateCloudDerived(); scheduleRefresh() }
+            }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         binding.btnRefresh.setOnClickListener { fillPhoneTime() }
@@ -420,6 +430,26 @@ class MainActivity : BaseActivity() {
 
     private fun showPage(home: Boolean) = showPageId(if (home) 0 else 2)
 
+    /** Keeps the selected historical month/year while editing a saved report. */
+    private fun reportTimeCalendar(day: Int, hour: Int, hoursBack: Int): Calendar {
+        val year = editingReportYear
+        val month = editingReportMonth
+        if (year == null || month == null) return history.timeKey(day, hour, hoursBack).second
+
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        cal.clear()
+        cal.set(Calendar.YEAR, year)
+        cal.set(Calendar.MONTH, month - 1)
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        cal.set(Calendar.DAY_OF_MONTH, day.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        cal.set(Calendar.HOUR_OF_DAY, hour)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        cal.add(Calendar.HOUR_OF_DAY, -hoursBack)
+        return cal
+    }
+
     /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMx report. */
     private fun showPageId(id: Int) {
         show(binding.pageHome, id == 0)
@@ -428,6 +458,10 @@ class MainActivity : BaseActivity() {
         show(binding.pageMinMx, id == 3)
         show(binding.codePanel, id != 3)
         show(binding.codePanelMm, id == 3)
+        // These actions belong to the Home editor only, not Reports or Station.
+        show(binding.btnSaveReport, id == 0)
+        show(binding.btnCopySynop, id == 0)
+        show(binding.btnCopyMetar, id == 0)
         binding.navHome.isSelected = id == 0
         binding.navReports.isSelected = id == 1
         binding.navStation.isSelected = id == 2
@@ -512,7 +546,13 @@ class MainActivity : BaseActivity() {
         val w = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { binding.tvMinMxOut.text = minMxCode() }
+            override fun afterTextChanged(s: Editable?) {
+                if (!isRestoringReport) {
+                    preserveSavedCodes = false
+                    preservedMinMxCode = ""
+                }
+                binding.tvMinMxOut.text = minMxCode()
+            }
         }
         for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT)) f.addTextChangedListener(w)
     }
@@ -540,8 +580,8 @@ class MainActivity : BaseActivity() {
         val rep = mmReportHour()
         if (selectedStationName.isEmpty() || day == null || rep == null) return
         fun key(c: Calendar) = (((c.get(Calendar.YEAR) * 100L + c.get(Calendar.MONTH) + 1) * 100L + c.get(Calendar.DAY_OF_MONTH)) * 100L + c.get(Calendar.HOUR_OF_DAY))
-        val lo = key(history.timeKey(day, rep, 24).second)
-        val hi = key(history.timeKey(day, rep, 0).second)
+        val lo = key(reportTimeCalendar(day, rep, 24))
+        val hi = key(reportTimeCalendar(day, rep, 0))
         val rs = ReportStore.load(this).filter { it.station == selectedStationName && it.kind == "synop" && it.sortKey > lo && it.sortKey <= hi }
         fun num(r: Report, k: String): Double? = parseNumber(r.fields.optString(k))
         val temps = rs.mapNotNull { it.dry }
@@ -560,6 +600,7 @@ class MainActivity : BaseActivity() {
 
     /** "40827 20094 30057 40018 51408=" at 05 UTC (Tmin, max RH, min RH, max wind); "40827 10237=" at 12 UTC (Tmax). */
     private fun minMxCode(): String {
+        if (preserveSavedCodes && editingReportKind == "minmax" && preservedMinMxCode.isNotEmpty()) return preservedMinMxCode
         val wmo = binding.etSynopCode.text.toString().trim().ifEmpty { "/////" }
         fun rh(prefix: String, f: EditText) = f.num()?.let { prefix + "%03d".format(Math.round(it).toInt().coerceIn(0, 100)) } ?: (prefix.take(1) + "////")
         val groups = when (mmReportHour()) {
@@ -584,24 +625,50 @@ class MainActivity : BaseActivity() {
             if (!quiet) Toast.makeText(this, Td("report_no", "Select a station and fill in the report first", "ابتدا ایستگاه را انتخاب و گزارش را تکمیل کنید"), Toast.LENGTH_SHORT).show()
             return false
         }
-        val c = history.timeKey(day, hour, 0).second
-        ReportStore.upsert(this, Report(System.currentTimeMillis(), selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
-            c.get(Calendar.DAY_OF_MONTH), hour, code, "", null, null, JSONObject(), "minmax"))
+        val c = reportTimeCalendar(day, hour, 0)
+        val id = if (editingReportKind == "minmax") editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
+        val fields = snapshotFields().put("_snapshotVersion", editingSnapshotVersion)
+        ReportStore.upsert(this, Report(id, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
+            c.get(Calendar.DAY_OF_MONTH), hour, code, "", null, null, fields, "minmax"))
+        editingReportId = id
+        editingReportKind = "minmax"
+        editingReportYear = c.get(Calendar.YEAR)
+        editingReportMonth = c.get(Calendar.MONTH) + 1
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
         return true
     }
 
     // ------------------------------------------------------------ saved reports
 
-    /** The entries that "Complete report based on last report" copies: visibility, present weather, N, h and the cloud layers. */
+    /** Captures editable values from the Home and MinMx forms, keyed by their view IDs. */
     private fun snapshotFields(): JSONObject {
         val o = JSONObject()
+        fun capture(view: View) {
+            if (view.id != View.NO_ID) {
+                try {
+                    val key = resources.getResourceEntryName(view.id)
+                    when (view) {
+                        is Spinner -> o.put(key, spinnerText(view))
+                        is EditText -> o.put(key, view.text.toString())
+                    }
+                } catch (_: Exception) {}
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) capture(view.getChildAt(i))
+            }
+        }
+        capture(binding.pageHome)
+        capture(binding.pageMinMx)
+
+        // Keep the original keys for compatibility with older saved-report features.
         o.put("vis", binding.etVis.text.toString()).put("visUnit", spinnerText(binding.spVisUnit)).put("vertVis", binding.etVertVis.text.toString())
         o.put("rh", binding.etRH.text.toString()).put("dd", binding.etDd.text.toString()).put("ff", binding.etFf.text.toString())
         o.put("ix", spinnerText(binding.spIX)).put("ww", spinnerText(binding.spWW)).put("w1", spinnerText(binding.spW1)).put("w2", spinnerText(binding.spW2))
         o.put("n", spinnerText(binding.spN)).put("h", spinnerText(binding.spH))
         for (i in 0 until 4) {
-            o.put("c${i + 1}v", spinnerText(layerValueSpinners[i])).put("c${i + 1}t", spinnerText(layerTypeSpinners[i])).put("c${i + 1}h", layerHeightFields[i].text.toString())
+            o.put("c${i + 1}v", spinnerText(layerValueSpinners[i]))
+                .put("c${i + 1}t", spinnerText(layerTypeSpinners[i]))
+                .put("c${i + 1}h", layerHeightFields[i].text.toString())
         }
         return o
     }
@@ -614,9 +681,15 @@ class MainActivity : BaseActivity() {
             if (!quiet) Toast.makeText(this, Td("report_no", "Select a station and fill in the report first", "ابتدا ایستگاه را انتخاب و گزارش را تکمیل کنید"), Toast.LENGTH_SHORT).show()
             return false
         }
-        val c = history.timeKey(day, hour, 0).second
-        ReportStore.upsert(this, Report(System.currentTimeMillis(), selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
-            c.get(Calendar.DAY_OF_MONTH), hour, currentSynop, currentMetar, binding.etDry.num(), binding.etQFE.num(), snapshotFields()))
+        val c = reportTimeCalendar(day, hour, 0)
+        val id = if (editingReportKind == "synop") editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
+        val fields = snapshotFields().put("_snapshotVersion", editingSnapshotVersion)
+        ReportStore.upsert(this, Report(id, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
+            c.get(Calendar.DAY_OF_MONTH), hour, currentSynop, currentMetar, binding.etDry.num(), binding.etQFE.num(), fields))
+        editingReportId = id
+        editingReportKind = "synop"
+        editingReportYear = c.get(Calendar.YEAR)
+        editingReportMonth = c.get(Calendar.MONTH) + 1
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
         return true
     }
@@ -684,6 +757,10 @@ class MainActivity : BaseActivity() {
                 setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
                 isClickable = true
                 setOnClickListener { editReport(r) }
+                setOnLongClickListener {
+                    confirmDeleteReport(r)
+                    true
+                }
             }
             card.addView(TextView(this).apply {
                 text = "%04d/%02d/%02d   %02d:00 UTC   \u00B7   %s%s".format(r.year, r.month, r.day, r.hour, r.station, if (r.kind == "minmax") "   [MinMx]" else "")
@@ -700,46 +777,124 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    /** Edit, delete or copy a saved report. */
-    private fun editReport(r: Report) {
-        val dp = resources.displayMetrics.density
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0) }
-        fun field(label: String, value: String, type: Int, multi: Boolean = false): EditText {
-            col.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.label_gray)); setPadding(0, (10 * dp).toInt(), 0, 0) })
-            val e = EditText(this).apply {
-                setText(value); inputType = type or (if (multi) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
-                if (multi) { typeface = Typeface.MONOSPACE; textSize = 12f; layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR }
-            }
-            col.addView(e)
-            return e
+    private fun restoreSnapshotTree(view: View, fields: JSONObject) {
+        if (view.id != View.NO_ID) {
+            try {
+                val key = resources.getResourceEntryName(view.id)
+                if (fields.has(key)) {
+                    when (view) {
+                        is Spinner -> setSpinnerValue(view, fields.optString(key))
+                        is EditText -> setField(view, fields.optString(key))
+                    }
+                }
+            } catch (_: Exception) {}
         }
-        val num = InputType.TYPE_CLASS_NUMBER
-        val dec = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-        val eSt = field(Td("l_station", "Station", "ایستگاه"), r.station, InputType.TYPE_CLASS_TEXT)
-        val eY = field(Td("f_year", "Year", "سال"), r.year.toString(), num)
-        val eMo = field(Td("f_month", "Month", "ماه"), r.month.toString(), num)
-        val eD = field(Td("f_day", "Day", "روز"), r.day.toString(), num)
-        val eH = field(Td("f_hour", "Hour", "ساعت"), r.hour.toString(), num)
-        val eT = field(T("l_t"), r.dry?.f1() ?: "", dec)
-        val eQ = field(T("l_qfe_hpa"), r.qfe?.f1() ?: "", dec)
-        val eS = field("SYNOP", r.synop, InputType.TYPE_CLASS_TEXT, true)
-        val eM = field("METAR", r.metar, InputType.TYPE_CLASS_TEXT, true)
-        val sv = ScrollView(this).apply { addView(col) }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) restoreSnapshotTree(view.getChildAt(i), fields)
+        }
+    }
+
+    /** Restores reports written by older versions, before complete form snapshots were saved. */
+    private fun restoreLegacySnapshot(fields: JSONObject) {
+        fun text(field: EditText, viewKey: String, oldKey: String) {
+            if (!fields.has(viewKey) && fields.has(oldKey)) setField(field, fields.optString(oldKey))
+        }
+        fun spinner(field: Spinner, viewKey: String, oldKey: String) {
+            if (!fields.has(viewKey) && fields.has(oldKey)) setSpinnerValue(field, fields.optString(oldKey))
+        }
+        text(binding.etVis, "etVis", "vis")
+        text(binding.etVertVis, "etVertVis", "vertVis")
+        text(binding.etRH, "etRH", "rh")
+        text(binding.etDd, "etDd", "dd")
+        text(binding.etFf, "etFf", "ff")
+        spinner(binding.spVisUnit, "spVisUnit", "visUnit")
+        spinner(binding.spIX, "spIX", "ix")
+        spinner(binding.spWW, "spWW", "ww")
+        spinner(binding.spW1, "spW1", "w1")
+        spinner(binding.spW2, "spW2", "w2")
+        spinner(binding.spN, "spN", "n")
+        spinner(binding.spH, "spH", "h")
+        for (i in 0 until 4) {
+            val n = i + 1
+            if (!fields.has("spCloud${n}Value") && fields.has("c${n}v")) setSpinnerValue(layerValueSpinners[i], fields.optString("c${n}v"))
+            if (!fields.has("spCloud${n}Type") && fields.has("c${n}t")) setSpinnerValue(layerTypeSpinners[i], fields.optString("c${n}t"))
+            if (!fields.has("etCloud${n}Height") && fields.has("c${n}h")) setField(layerHeightFields[i], fields.optString("c${n}h"))
+        }
+    }
+
+    private fun loadStationForReport(name: String) {
+        val changed = selectedStationName != name
+        selectedStationName = name
+        binding.actvStation.setText(name, false)
+        val index = StationData.names.indexOf(name)
+        if (changed && index >= 0) {
+            selectedHeight = StationData.heightsM[index]
+            setField(binding.etHeight, selectedHeight.toString())
+            setField(binding.etLonE, StationData.lonE[index].toString())
+            setField(binding.etLatN, StationData.latN[index].toString())
+            setField(binding.etSynopCode, codeStore.getSynopCode(name).ifEmpty { StationData.wmo[index] })
+            setField(binding.etMetarCode, codeStore.getMetarCode(name).ifEmpty { StationData.icao[index] })
+        }
+        binding.etHeight.num()?.let { selectedHeight = it }
+        binding.etLatN.num()?.let {
+            selectedLatDeg = kotlin.math.floor(it)
+            selectedLatMin = (it - selectedLatDeg) * 60.0
+        }
+        updateInfoCards()
+    }
+
+    /** Opens a selected saved report in the matching editor page instead of showing an edit dialog. */
+    private fun editReport(r: Report) {
+        editingReportId = r.id
+        editingReportKind = r.kind
+        editingReportYear = r.year
+        editingReportMonth = r.month
+        editingSnapshotVersion = r.fields.optInt("_snapshotVersion", 0)
+        preserveSavedCodes = editingSnapshotVersion == 0
+        preservedMinMxCode = if (r.kind == "minmax" && preserveSavedCodes) r.synop else ""
+
+        isRestoringReport = true
+        try {
+            loadStationForReport(r.station)
+            restoreSnapshotTree(binding.pageHome, r.fields)
+            restoreLegacySnapshot(r.fields)
+            restoreSnapshotTree(binding.pageMinMx, r.fields)
+
+            setField(binding.etDay, r.day.toString())
+            setField(binding.etHour, r.hour.toString())
+            if (!r.fields.has("etDry")) setField(binding.etDry, r.dry?.f1() ?: "")
+            if (!r.fields.has("etQFE")) setField(binding.etQFE, r.qfe?.f1() ?: "")
+            visInMeters = spinnerText(binding.spVisUnit) == "m"
+
+            binding.tvReportType.text = if (r.hour in 0..23) typeNameForHour(r.hour) else ""
+            applyIxLock()
+            applyHourSections(r.hour)
+            onNChanged()
+            for (i in 0 until 4) applyLayerEnable(i)
+            updateCloudDerived()
+            showPageId(if (r.kind == "minmax") 3 else 0)
+        } finally {
+            isRestoringReport = false
+        }
+
+        if (r.kind == "minmax") {
+            if (preserveSavedCodes && r.synop.isNotBlank()) binding.tvMinMxOut.text = r.synop
+        } else {
+            currentSynop = r.synop
+            currentMetar = r.metar
+            refreshCodes()
+        }
+        Toast.makeText(this, Td("report_loaded", "Report opened for editing", "گزارش برای ویرایش باز شد"), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun confirmDeleteReport(r: Report) {
         AlertDialog.Builder(this)
-            .setTitle(Td("report_edit", "Edit report", "ویرایش گزارش"))
-            .setView(sv)
-            .setPositiveButton(Td("btn_save", "Save changes", "ذخیره تغییرات")) { _, _ ->
-                r.station = eSt.text.toString().trim().ifEmpty { r.station }
-                r.year = eY.text.toString().toIntOrNull() ?: r.year
-                r.month = (eMo.text.toString().toIntOrNull() ?: r.month).coerceIn(1, 12)
-                r.day = (eD.text.toString().toIntOrNull() ?: r.day).coerceIn(1, 31)
-                r.hour = (eH.text.toString().toIntOrNull() ?: r.hour).coerceIn(0, 23)
-                r.dry = parseNumber(eT.text.toString()); r.qfe = parseNumber(eQ.text.toString())
-                r.synop = eS.text.toString(); r.metar = eM.text.toString()
-                ReportStore.upsert(this, r)
+            .setTitle(Td("delete", "Delete", "حذف"))
+            .setMessage(Td("report_delete_confirm", "Delete this saved report?", "این گزارش ذخیره‌شده حذف شود؟"))
+            .setPositiveButton(Td("delete", "Delete", "حذف")) { _, _ ->
+                ReportStore.delete(this, r.id)
                 refreshReportList()
             }
-            .setNeutralButton(Td("delete", "Delete", "حذف")) { _, _ -> ReportStore.delete(this, r.id); refreshReportList() }
             .setNegativeButton(T("close"), null)
             .show()
     }
@@ -799,6 +954,9 @@ class MainActivity : BaseActivity() {
     // ----------------------------------------------------- live code refresh plumbing
 
     private fun scheduleRefresh() {
+        if (isRestoringReport) return
+        preserveSavedCodes = false
+        preservedMinMxCode = ""
         handler.removeCallbacks(refreshRunnable)
         handler.postDelayed(refreshRunnable, 40)
     }
@@ -817,19 +975,25 @@ class MainActivity : BaseActivity() {
 
     private fun setupSimpleSpinners() {
         val l = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = scheduleRefresh()
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (!isRestoringReport) scheduleRefresh()
+            }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         for (s in listOf(binding.spH, binding.spE, binding.spEPrime, binding.spA3, binding.spWW, binding.spW1, binding.spW2, binding.spIW, binding.spTotalSnow, binding.spFresh)) s.onItemSelectedListener = l
         binding.spIR.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                applyHourSections(binding.etHour.int())
-                scheduleRefresh()
+                if (!isRestoringReport) {
+                    applyHourSections(binding.etHour.int())
+                    scheduleRefresh()
+                }
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         binding.spIX.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { applyIxLock(); scheduleRefresh() }
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (!isRestoringReport) { applyIxLock(); scheduleRefresh() }
+            }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
     }
@@ -853,20 +1017,10 @@ class MainActivity : BaseActivity() {
         binding.actvStation.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) binding.actvStation.showDropDown() }
         binding.actvStation.setOnItemClickListener { parent, _, position, _ ->
             val name = parent.getItemAtPosition(position) as String
-            val idx = StationData.names.indexOf(name)
-            if (idx != -1) {
-                selectedStationName = name
-                selectedHeight = StationData.heightsM[idx]
-                binding.etHeight.setText(selectedHeight.toString())
-                binding.etLonE.setText(StationData.lonE[idx].toString())
-                binding.etLatN.setText(StationData.latN[idx].toString())
-                // codes typed earlier for this station win, otherwise the ones from the station list
-                binding.etSynopCode.setText(codeStore.getSynopCode(name).ifEmpty { StationData.wmo[idx] })
-                binding.etMetarCode.setText(codeStore.getMetarCode(name).ifEmpty { StationData.icao[idx] })
-                autofillFromHistory()
-                handle(Trigger.BAR)
-                scheduleRefresh()
-            }
+            loadStationForReport(name)
+            autofillFromHistory()
+            handle(Trigger.BAR)
+            scheduleRefresh()
         }
         binding.etSynopCode.addTextChangedListener(watcher {
             if (selectedStationName.isNotEmpty()) codeStore.setSynopCode(selectedStationName, binding.etSynopCode.text.toString())
@@ -1063,6 +1217,13 @@ class MainActivity : BaseActivity() {
     }
 
     private fun fillPhoneTime() {
+        editingReportId = null
+        editingReportKind = null
+        editingReportYear = null
+        editingReportMonth = null
+        editingSnapshotVersion = 1
+        preserveSavedCodes = false
+        preservedMinMxCode = ""
         val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         utc.add(Calendar.MINUTE, 30) // report hour = nearest UTC hour (20:30 -> 21:00)
         binding.etDay.setText(utc.get(Calendar.DAY_OF_MONTH).toString())
@@ -1085,7 +1246,7 @@ class MainActivity : BaseActivity() {
         if (selectedStationName.isEmpty()) return
         val saved = ReportStore.load(this)
         fun at(back: Int): Report? {
-            val c = history.timeKey(day, hour, back).second
+            val c = reportTimeCalendar(day, hour, back)
             return ReportStore.find(saved, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.HOUR_OF_DAY))
         }
         // a value that came from a saved report is replaced when the hour changes; a value the user typed is kept
@@ -1109,16 +1270,22 @@ class MainActivity : BaseActivity() {
         setSpinnerValue(binding.spN, "0")
         setSpinnerValue(binding.spH, "/")
         binding.spN.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { onNChanged(); scheduleRefresh() }
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (!isRestoringReport) { onNChanged(); scheduleRefresh() }
+            }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         for (i in 0 until 4) {
             layerValueSpinners[i].onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { applyLayerEnable(i); updateCloudDerived(); scheduleRefresh() }
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    if (!isRestoringReport) { applyLayerEnable(i); updateCloudDerived(); scheduleRefresh() }
+                }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             layerTypeSpinners[i].onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { updateCloudDerived(); scheduleRefresh() }
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    if (!isRestoringReport) { updateCloudDerived(); scheduleRefresh() }
+                }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             layerHeightFields[i].addTextChangedListener(watcher { autoH() })
@@ -1227,6 +1394,7 @@ class MainActivity : BaseActivity() {
     private fun setupVisibilityUnit() {
         binding.spVisUnit.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isRestoringReport) return
                 val meters = pos == 1
                 if (meters != visInMeters) {
                     val value = binding.etVis.num()
@@ -1248,6 +1416,11 @@ class MainActivity : BaseActivity() {
     private fun refreshCodes() {
         updateInfoCards()
         updateRequired()
+        if (preserveSavedCodes) {
+            binding.tvSynopOut.text = currentSynop
+            binding.tvMetarOut.text = currentMetar
+            return
+        }
         if (selectedStationName.isEmpty()) {
             currentSynop = ""; currentMetar = ""
             binding.tvSynopOut.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
