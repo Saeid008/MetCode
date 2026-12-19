@@ -632,11 +632,8 @@ class MainActivity : BaseActivity() {
         val fields = snapshotFields().put("_snapshotVersion", snapshotVersion)
         ReportStore.upsert(this, Report(id, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
             c.get(Calendar.DAY_OF_MONTH), hour, code, "", null, null, fields, "minmax"))
-        editingReportId = id
-        editingReportKind = "minmax"
-        editingSnapshotVersion = snapshotVersion
-        editingReportYear = c.get(Calendar.YEAR)
-        editingReportMonth = c.get(Calendar.MONTH) + 1
+        // Keep the editing identity only when this report was opened from Saved Reports.
+        // A regular save must not cause the next report to overwrite the previous one.
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
         return true
     }
@@ -693,11 +690,8 @@ class MainActivity : BaseActivity() {
         val fields = snapshotFields().put("_snapshotVersion", snapshotVersion)
         ReportStore.upsert(this, Report(id, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
             c.get(Calendar.DAY_OF_MONTH), hour, currentSynop, currentMetar, binding.etDry.num(), binding.etQFE.num(), fields))
-        editingReportId = id
-        editingReportKind = "synop"
-        editingSnapshotVersion = snapshotVersion
-        editingReportYear = c.get(Calendar.YEAR)
-        editingReportMonth = c.get(Calendar.MONTH) + 1
+        // Keep the editing identity only for a report explicitly opened from Saved Reports.
+        // New reports at a later hour must be stored as separate records.
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
         return true
     }
