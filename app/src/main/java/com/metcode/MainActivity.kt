@@ -20,7 +20,6 @@ import android.view.View
 import android.graphics.Rect
 import org.json.JSONObject
 import androidx.core.content.ContextCompat
-import androidx.core.widget.TextViewCompat
 import android.widget.LinearLayout
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
@@ -217,19 +216,10 @@ class MainActivity : BaseActivity() {
             when {
                 v is EditText -> Style.styleInput(this, v)
                 tag != null && tag.startsWith("g_") -> { v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_title", 14f)); Style.font(this, v) }
-                tag != null && tag.startsWith("l_") -> { v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_label", 12f)); Style.font(this, v) }
+                tag != null && tag.startsWith("l_") -> { val labelSize = if (tag == "l_iw" && !Lang.isFa(this)) 10f else Style.size(this, "size_label", 12f); v.setTextSize(TypedValue.COMPLEX_UNIT_SP, labelSize); Style.font(this, v) }
                 tag == "menu" -> { v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_menu", 16f)); Style.font(this, v) }
                 tag == "app_name" -> Style.font(this, v)
             }
-        }
-        // Keep the English Wind Indicator (IW) label on one line; Persian keeps its original two-line layout.
-        if (v is TextView && tag == "l_iw" && !Lang.isFa(this)) {
-            v.setSingleLine(true)
-            v.maxLines = 1
-            v.ellipsize = android.text.TextUtils.TruncateAt.END
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                v, 9, 12, 1, TypedValue.COMPLEX_UNIT_SP
-            )
         }
         if (v is ViewGroup) for (i in 0 until v.childCount) applyUiText(v.getChildAt(i))
     }
