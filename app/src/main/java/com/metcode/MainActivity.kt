@@ -81,6 +81,12 @@ class MainActivity : BaseActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         applyUiText(binding.root)
+
+        // Match CL, CM and CH values to the Nh spinner's configured input font and size.
+        listOf(binding.tvCL, binding.tvCM, binding.tvCH).forEach {
+            Style.styleInput(this, it)
+        }
+
         Choices.load(this)
         setupChoices()
         setupMenu()
