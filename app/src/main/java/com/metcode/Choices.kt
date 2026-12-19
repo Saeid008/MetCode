@@ -133,8 +133,55 @@ object Choices {
         totalSnowSpecial = t("total")
         freshSnowSpecial = t("fresh")
         val none = Choice("", "", "\u2014")
-        totalSnow = listOf(none) + totalSnowSpecial
-        freshSnow = listOf(none) + freshSnowSpecial
+        val persian = Lang.isFa(c)
+
+        // WMO code table 3889: 001-996 are total snow depth in whole centimetres.
+        val measuredSnowDepth = (1..996).map { cm ->
+            val code = cm.toString().padStart(3, '0')
+            val description = if (persian) "${cm} سانتی‌متر" else "${cm} cm"
+            Choice(code, description)
+        }
+        totalSnow = listOf(none) + measuredSnowDepth + totalSnowSpecial
+
+        // WMO code table 3870: the code values are converted to the 931ss group.
+        // 00 = 0 mm; 91-96 = 1-6 mm; 01-55 = 10-550 mm; 56-90 = 600-4000 mm.
+        val zeroFreshSnow = Choice(
+            "0",
+            if (persian) "۰ سانتی‌متر (۰ میلی‌متر)" else "0 cm (0 mm)"
+        )
+        val freshSnowMillimetres = (1..6).map { mm ->
+            val amountCm = "0.${mm}"
+            val description = if (persian) {
+                "${amountCm} سانتی‌متر (${mm} میلی‌متر)"
+            } else {
+                "${amountCm} cm (${mm} mm)"
+            }
+            Choice(amountCm, description)
+        }
+        val freshSnowCentimetres = (1..55).map { cm ->
+            val description = if (persian) {
+                "${cm} سانتی‌متر (${cm * 10} میلی‌متر)"
+            } else {
+                "${cm} cm (${cm * 10} mm)"
+            }
+            Choice(cm.toString(), description)
+        }
+        val freshSnowLargeAmounts = (60..400 step 10).map { cm ->
+            val description = if (persian) {
+                "${cm} سانتی‌متر (${cm * 10} میلی‌متر)"
+            } else {
+                "${cm} cm (${cm * 10} mm)"
+            }
+            Choice(cm.toString(), description)
+        }
+        val lessThanOneMillimetre = freshSnowSpecial.filter { it.code == "1097" }
+        val otherFreshSnowSpecial = freshSnowSpecial.filter { it.code != "1097" }
+        freshSnow = listOf(none, zeroFreshSnow) +
+            lessThanOneMillimetre +
+            freshSnowMillimetres +
+            freshSnowCentimetres +
+            freshSnowLargeAmounts +
+            otherFreshSnowSpecial
     }
 }
 
