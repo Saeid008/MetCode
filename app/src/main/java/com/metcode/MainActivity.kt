@@ -1357,7 +1357,7 @@ class MainActivity : BaseActivity() {
         // fresh snow: only together with the snow group; written with a zero value when none is entered
         if ((hr == 0 || hr == 6 || hr == 12 || hr == 18) && snowGroupAdded) {
             s3.add(SynopEncoder.FRESH_SNOW_TIME_GROUP)
-            s3.add(SynopEncoder.groupFreshSnow(spinnerText(binding.spFresh).toIntOrNull() ?: 0))
+            s3.add(SynopEncoder.groupFreshSnow(parseNumber(spinnerText(binding.spFresh)) ?: 0.0))
         }
         if (s3.isNotEmpty()) { g.add("333"); g.addAll(s3) }
 
