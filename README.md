@@ -53,6 +53,4 @@ Report bugs, suggest improvements, or request features through [GitHub Issues](h
 
 ### License
 
-Copyright © 2026. All rights reserved.
-
 This repository is public for source-code inspection, but the project is **not** released under an open-source license. No permission is granted to use, modify, or redistribute the source code or bundled assets without prior written permission from the copyright holder.
