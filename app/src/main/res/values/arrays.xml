@@ -56,7 +56,7 @@
     </string-array>
 
     <!-- Total cloud amount N: TR (trace), 0-9, / (not observed). -->
-    <string-array name="n_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>/</item><item>TR</item></string-array>
+    <string-array name="n_values"><item>TR</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>/</item></string-array>
 
     <!-- Height code h of the lowest cloud base: 0-9, / (not observed). -->
     <string-array name="h_values">
