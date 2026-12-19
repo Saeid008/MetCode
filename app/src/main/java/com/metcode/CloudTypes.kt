@@ -90,20 +90,36 @@ object CloudTypes {
         )
     }
 
-    /** Table 1511 cloud genus digit used in the 8NsChshs group. */
-    fun genusDigit(label: String): Int? = when {
-        label.startsWith("CU,SC") -> 8
-        label.startsWith("CU") -> 8
-        label.startsWith("CB") -> 9
-        label.startsWith("SC") -> 6
-        label.startsWith("ST") || label.startsWith("FS") -> 7
-        label.startsWith("AS") -> 4
-        label.startsWith("NS") -> 5
-        label.startsWith("AC") -> 3
-        label.startsWith("CI") -> 0
-        label.startsWith("CS") -> 2
-        label.startsWith("CC") -> 1
-        else -> null
+    /**
+     * WMO table 0500 cloud genus digit used in the 8NsChshs group.
+     *
+     * WMO-No. 306, FM 12, Regulation 12.4.10.6(a): when different genera
+     * have bases at the same level, C identifies the genus with the greatest
+     * amount; if their amounts are equal, the highest applicable C figure
+     * is reported. The combined AC,AS7 entry supplies one shared layer
+     * amount, so its equal-amount tie-break is As (C=4), not Ac (C=3).
+     *
+     * This does not change the separate low/medium/high cloud-table value:
+     * AC,AS7 remains CM=7 in [legend].
+     */
+    fun genusDigit(label: String): Int? {
+        val type = label.trim().uppercase()
+        return when {
+            // Co-located Altocumulus (C=3) + Altostratus (C=4): WMO tie-break -> 4.
+            type == "AC,AS7" -> 4
+            type.startsWith("CU,SC") -> 8
+            type.startsWith("CU") -> 8
+            type.startsWith("CB") -> 9
+            type.startsWith("SC") -> 6
+            type.startsWith("ST") || type.startsWith("FS") -> 7
+            type.startsWith("AS") -> 4
+            type.startsWith("NS") -> 5
+            type.startsWith("AC") -> 3
+            type.startsWith("CI") -> 0
+            type.startsWith("CS") -> 2
+            type.startsWith("CC") -> 1
+            else -> null
+        }
     }
 
     /** Height code h (first IRIXhVV digit) for a cloud base height in metres. */
