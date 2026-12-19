@@ -2,6 +2,8 @@
 
 [Persian version](README.fa.md)
 
+## English
+
 **SYNOP & METAR Encoder**
 
 [![Latest Release](https://img.shields.io/github/v/release/Saeid008/MetCode?display_name=tag)](https://github.com/Saeid008/MetCode/releases/latest)
