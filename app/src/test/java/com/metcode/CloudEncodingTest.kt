@@ -78,8 +78,54 @@ class CloudEncodingTest {
             )
         )
         assertEquals(5, result.nh)
-        assertEquals(4, result.cl) // SC4 has the greater individual CL amount.
+        assertEquals(3, result.cl) // CB3 has WMO priority over SC4 regardless of amount.
         assertEquals(3, result.cm)
+    }
+
+
+    @Test
+    fun cumulonimbusHasPriorityOverGreaterStratocumulusAmount() {
+        val result = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("1", "CB3", 900),
+                CloudTypes.CloudLayer("4", "SC4", 1050),
+                CloudTypes.CloudLayer("2", "NS2", 2400)
+            )
+        )
+        assertEquals(3, result.cl)
+        assertEquals(2, result.cm)
+        assertEquals(0, result.ch)
+        assertEquals(4, result.nh)
+    }
+
+    @Test
+    fun cloudCodeSelectionUsesWmoPriorityRatherThanLargestAmount() {
+        val cm = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("1", "AC3", 3000),
+                CloudTypes.CloudLayer("8", "NS2", 2400)
+            )
+        )
+        assertEquals(7, cm.cm)
+
+        val ch = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("1", "CS8", 6000),
+                CloudTypes.CloudLayer("8", "CS7", 7000)
+            )
+        )
+        assertEquals(7, ch.ch)
+    }
+
+    @Test
+    fun clFallbackUsesPredominantCloudWhenNoHigherPriorityConditionApplies() {
+        val result = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("2", "SC5", 900),
+                CloudTypes.CloudLayer("5", "CU1", 1000)
+            )
+        )
+        assertEquals(5, result.cl)
     }
 
     @Test
