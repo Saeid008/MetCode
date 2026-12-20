@@ -82,7 +82,7 @@ object MetarEncoder {
         // Significant convective clouds are mandatory, even beyond the three
         // standard groups. Do not duplicate a CB/TCU already selected above.
         ordered.forEachIndexed { position, indexed ->
-            if (metarCloudSuffix(indexed.value.typeLabel).isNotEmpty()) {
+            if (metarCloudSuffix(indexed.value.typeLabel, indexed.value.toweringCumulus).isNotEmpty()) {
                 selected += position
             }
         }
