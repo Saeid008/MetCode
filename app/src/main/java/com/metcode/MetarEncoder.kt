@@ -57,45 +57,46 @@ object MetarEncoder {
      */
     fun selectCloudLayers(layers: List<CloudTypes.CloudLayer>): List<CloudTypes.CloudLayer> {
         val ordered = layers.withIndex()
-            // METAR has no "trace" cloud amount. Keep trace CB/TCU because
-            // significant convective clouds must still be reported.
-            .filter {
-                it.value.amount != "TR" ||
-                    metarCloudSuffix(it.value.typeLabel, it.value.toweringCumulus).isNotEmpty()
-            }
             .sortedBy { it.value.heightM ?: Int.MAX_VALUE }
 
         if (ordered.isEmpty()) return emptyList()
 
-        fun oktas(position: Int): Int =
-            CloudTypes.amountToOktas(ordered[position].value.amount) ?: 0
+        fun oktas(indexed: IndexedValue<CloudTypes.CloudLayer>): Int =
+            CloudTypes.amountToOktas(indexed.value.amount) ?: 0
 
-        val selected = mutableSetOf<Int>()
+        // "TR" has no direct METAR amount code. It must not occupy one of the
+        // three ordinary cloud-layer slots, but CB/TCU at trace amount remains
+        // reportable as a significant convective cloud.
+        val ordinaryLayers = ordered.filter { it.value.amount != "TR" }
+        val selectedOriginalIndexes = mutableSetOf<Int>()
 
-        // First group: the lowest reported cloud layer, at any positive amount.
-        selected += 0
+        if (ordinaryLayers.isNotEmpty()) {
+            // First ordinary group: lowest layer, regardless of amount.
+            selectedOriginalIndexes += ordinaryLayers.first().index
 
-        // Second group: the next higher layer with more than 2 oktas.
-        val secondPosition = (1 until ordered.size).firstOrNull { oktas(it) > 2 }
-        if (secondPosition != null) selected += secondPosition
+            // Second ordinary group: next higher layer with more than 2 oktas.
+            val second = ordinaryLayers.drop(1).firstOrNull { oktas(it) > 2 }
+            if (second != null) selectedOriginalIndexes += second.index
 
-        // Third group: the next higher layer with more than 4 oktas.
-        // If no second group qualifies, search above the first group.
-        val thirdSearchStart = (secondPosition ?: 0) + 1
-        val thirdPosition = (thirdSearchStart until ordered.size).firstOrNull { oktas(it) > 4 }
-        if (thirdPosition != null) selected += thirdPosition
+            // Third ordinary group: next higher layer with more than 4 oktas.
+            val thirdSearch = if (second != null) {
+                ordinaryLayers.dropWhile { it.index <= second.index }
+            } else {
+                ordinaryLayers.drop(1)
+            }
+            val third = thirdSearch.firstOrNull { oktas(it) > 4 }
+            if (third != null) selectedOriginalIndexes += third.index
+        }
 
-        // Significant convective clouds are mandatory, even beyond the three
-        // standard groups. Do not duplicate a CB/TCU already selected above.
-        ordered.forEachIndexed { position, indexed ->
+        // CB and TCU are reported in addition to the three ordinary groups,
+        // whether or not their amount met the normal layer-selection criteria.
+        ordered.forEach { indexed ->
             if (metarCloudSuffix(indexed.value.typeLabel, indexed.value.toweringCumulus).isNotEmpty()) {
-                selected += position
+                selectedOriginalIndexes += indexed.index
             }
         }
 
-        return ordered.mapIndexedNotNull { position, indexed ->
-            indexed.value.takeIf { position in selected }
-        }
+        return ordered.filter { it.index in selectedOriginalIndexes }.map { it.value }
     }
 
     /**
