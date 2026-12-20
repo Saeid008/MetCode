@@ -30,6 +30,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.CheckBox
 import android.widget.AutoCompleteTextView
 import android.widget.EditText
 import android.widget.Spinner
@@ -81,6 +82,7 @@ class MainActivity : BaseActivity() {
     private val layerValueSpinners get() = listOf(binding.spCloud1Value, binding.spCloud2Value, binding.spCloud3Value, binding.spCloud4Value)
     private val layerTypeSpinners get() = listOf(binding.spCloud1Type, binding.spCloud2Type, binding.spCloud3Type, binding.spCloud4Type)
     private val layerHeightFields get() = listOf(binding.etCloud1Height, binding.etCloud2Height, binding.etCloud3Height, binding.etCloud4Height)
+    private val layerTcuChecks get() = listOf(binding.cbCloud1Tcu, binding.cbCloud2Tcu, binding.cbCloud3Tcu, binding.cbCloud4Tcu)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Locale.setDefault(Locale.US) // ASCII digits and "." in every number the app writes
@@ -756,6 +758,7 @@ class MainActivity : BaseActivity() {
                     when (view) {
                         is Spinner -> o.put(key, spinnerText(view))
                         is EditText -> o.put(key, view.text.toString())
+                        is CheckBox -> o.put(key, view.isChecked)
                     }
                 } catch (_: Exception) {}
             }
@@ -780,6 +783,7 @@ class MainActivity : BaseActivity() {
             o.put("c${i + 1}v", spinnerText(layerValueSpinners[i]))
                 .put("c${i + 1}t", spinnerText(layerTypeSpinners[i]))
                 .put("c${i + 1}h", layerHeightFields[i].text.toString())
+                .put("cbCloud${i + 1}Tcu", layerTcuChecks[i].isChecked)
         }
         o.put("_primaryIsRH", primaryIsRH)
         o.put("_manualTendency", manualTendency)
@@ -836,6 +840,8 @@ class MainActivity : BaseActivity() {
             setSpinnerValue(layerValueSpinners[i], o.optString("c${i + 1}v", "-"))
             applyLayerEnable(i)
             setSpinnerValue(layerTypeSpinners[i], o.optString("c${i + 1}t", "-"))
+            updateLayerTcuOption(i)
+            layerTcuChecks[i].isChecked = o.optBoolean("cbCloud${i + 1}Tcu", false)
             layerHeightFields[i].setText(o.optString("c${i + 1}h"))
         }
         updateCloudDerived()
@@ -902,6 +908,7 @@ class MainActivity : BaseActivity() {
                     when (view) {
                         is Spinner -> setSpinnerValue(view, fields.optString(key))
                         is EditText -> setField(view, fields.optString(key))
+                        is CheckBox -> view.isChecked = fields.optBoolean(key, false)
                     }
                 }
             } catch (_: Exception) {}
@@ -995,6 +1002,8 @@ class MainActivity : BaseActivity() {
             if (layerTypeSpinners[i].isEnabled) {
                 setSpinnerValue(layerTypeSpinners[i], type)
             }
+            updateLayerTcuOption(i)
+            layerTcuChecks[i].isChecked = fields.optBoolean("cbCloud${n}Tcu", false)
             if (layerHeightFields[i].isEnabled) {
                 setField(layerHeightFields[i], height)
                 val heightM = parseNumber(height)?.roundToInt()
@@ -1460,7 +1469,7 @@ class MainActivity : BaseActivity() {
             }
             layerTypeSpinners[i].onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    if (!isRestoringReport) { updateCloudDerived(); scheduleRefresh() }
+                    if (!isRestoringReport) { updateLayerTcuOption(i); updateCloudDerived(); scheduleRefresh() }
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
@@ -1517,6 +1526,16 @@ class MainActivity : BaseActivity() {
             layerTypeSpinners[i].setSelection(0)
             setField(layerHeightFields[i], "")
         }
+        updateLayerTcuOption(i)
+    }
+
+    /** TCU is not a separate SYNOP genus; require an explicit observation when CL=2 is selected. */
+    private fun updateLayerTcuOption(i: Int) {
+        val check = layerTcuChecks[i]
+        val eligible = layerTypeSpinners[i].isEnabled && spinnerText(layerTypeSpinners[i]) == "CU2"
+        check.visibility = if (eligible) View.VISIBLE else View.GONE
+        check.isEnabled = eligible
+        if (!eligible) check.isChecked = false
     }
 
     /** h follows the lowest entered layer height unless the observer picks it by hand afterwards. */
@@ -1527,7 +1546,12 @@ class MainActivity : BaseActivity() {
     }
 
     private fun readCloudLayers(): List<CloudTypes.CloudLayer> = (0 until 4).map { i ->
-        CloudTypes.CloudLayer(spinnerText(layerValueSpinners[i]), spinnerText(layerTypeSpinners[i]), layerHeightFields[i].int())
+        CloudTypes.CloudLayer(
+            spinnerText(layerValueSpinners[i]),
+            spinnerText(layerTypeSpinners[i]),
+            layerHeightFields[i].int(),
+            layerTcuChecks[i].isChecked
+        )
     }
 
     private var nhItems: List<String> = emptyList()
@@ -1771,7 +1795,7 @@ class MainActivity : BaseActivity() {
         val skyObscured = n == "9"
         val lowOrConvective = validLayers.any { layer ->
             val baseFt = layer.heightM?.let { it.toLong() * 1000L / 3048L } ?: 0L
-            baseFt < 5000L || MetarEncoder.metarCloudSuffix(layer.typeLabel).orEmpty().isNotEmpty()
+            baseFt < 5000L || MetarEncoder.metarCloudSuffix(layer.typeLabel, layer.toweringCumulus).orEmpty().isNotEmpty()
         }
         if (visM != null && visM >= 10000 && !lowOrConvective && weatherGroups.isEmpty() && !unmappedCurrentWeather && !skyObscured) {
             m.add("CAVOK")
@@ -1785,7 +1809,11 @@ class MainActivity : BaseActivity() {
             } else {
                 for (l in MetarEncoder.selectCloudLayers(validLayers)) {
                     val oktas = CloudTypes.amountToOktas(l.amount) ?: continue
-                    m.add(MetarEncoder.cloudHeightGroupMeters(MetarEncoder.cloudAmountCode(oktas), l.heightM, MetarEncoder.metarCloudSuffix(l.typeLabel)))
+                    m.add(MetarEncoder.cloudHeightGroupMeters(
+                        MetarEncoder.cloudAmountCode(oktas),
+                        l.heightM,
+                        MetarEncoder.metarCloudSuffix(l.typeLabel, l.toweringCumulus)
+                    ))
                 }
             }
         }
