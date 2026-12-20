@@ -71,7 +71,7 @@ object CloudTypes {
      * CL/CM/CH still report the category code figure with the greatest
      * individual amount in that category.
      */
-    fun derive(layers: List<CloudLayer>): DerivedCloudGroup {
+    fun derive(layers: List<CloudLayer>, totalCloudAmount: String? = null): DerivedCloudGroup {
         val classified = layers.mapNotNull { layer ->
             val oktas = amountToOktas(layer.amount)?.coerceIn(0, 8) ?: return@mapNotNull null
             if (oktas <= 0) return@mapNotNull null
@@ -102,7 +102,13 @@ object CloudTypes {
         val unknownHeightAmounts = nhLayers
             .filter { it.first.heightM == null }
             .map { it.second.coerceAtMost(8) }
-        val nh = (sameHeightTotals + unknownHeightAmounts).maxOrNull() ?: 0
+        val calculatedNh = (sameHeightTotals + unknownHeightAmounts).maxOrNull() ?: 0
+        // WMO group 8 uses Nh as a subset of total cloud amount N; never let Nh exceed N.
+        val nLimit = when (totalCloudAmount?.trim()) {
+            "TR" -> 1
+            else -> totalCloudAmount?.trim()?.toIntOrNull()?.takeIf { it in 0..8 }
+        }
+        val nh = if (nLimit == null) calculatedNh else calculatedNh.coerceAtMost(nLimit)
 
         return DerivedCloudGroup(
             nh = nh,
