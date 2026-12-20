@@ -208,17 +208,24 @@ object MetarWeather {
         if (precipitation.isEmpty()) return null
 
         val descriptors = precipitation.map { it.descriptor }.filter { it.isNotEmpty() }.distinct()
+        val hasTsDescriptor = hasThunderstorm || "TS" in descriptors
         val descriptor = when {
+            hasTsDescriptor -> {
+                // When thunderstorm is observed, TS takes precedence over SH.
+                // FZ remains a separate descriptor because TSFZ groups are not
+                // part of the permitted ICAO combinations used by this mapper.
+                if (descriptors.any { it !in setOf("TS", "SH") }) return null
+                "TS"
+            }
             descriptors.size > 1 -> return null
             descriptors.size == 1 -> descriptors.single()
-            hasThunderstorm -> "TS"
             else -> ""
         }
 
         // SH and FZ must apply explicitly and consistently to every component.
         if (descriptor == "SH" && precipitation.any { it.descriptor != "SH" }) return null
         if (descriptor == "FZ" && precipitation.any { it.descriptor != "FZ" }) return null
-        if (descriptor == "TS" && precipitation.any { it.descriptor !in setOf("", "TS") }) return null
+        if (descriptor == "TS" && precipitation.any { it.descriptor !in setOf("", "TS", "SH") }) return null
 
         val types = precipitation.flatMap { it.types }.distinct()
         val allowed = when (descriptor) {
