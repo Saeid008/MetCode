@@ -476,7 +476,7 @@ class MainActivity : BaseActivity() {
         show(binding.pageReports, id == 1)
         show(binding.pageStation, id == 2)
         show(binding.pageMinMx, id == 3)
-        show(binding.codePanel, id != 3)
+        show(binding.codePanel, id == 0)
         show(binding.codePanelMm, id == 3)
         // These actions belong to the Home editor only, not Reports or Station.
         show(binding.btnSaveReport, id == 0)
