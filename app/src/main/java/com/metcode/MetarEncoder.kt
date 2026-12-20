@@ -104,10 +104,23 @@ object MetarEncoder {
         return "%s%03d%s".format(amountCode, h, cloudType)
     }
 
-    /** Cloud group with the height given in metres: units of 30 m up to 3000 m, then units of 300 m. */
-    fun cloudHeightGroupMeters(amountCode: String, heightM: Int, cloudType: String = ""): String {
-        val h = if (heightM <= 3000) heightM / 30 else (heightM / 300) * 10
-        return "%s%03d%s".format(amountCode, h, cloudType)
+    /**
+     * Cloud group with the base height in metres.
+     * ICAO Annex 3 uses 30 m steps up to 3000 m (10000 ft); values are
+     * rounded down. Above 10000 ft, use 1000-ft steps, also rounded down.
+     * A missing base is ///, never 000 (which means below 30 m).
+     */
+    fun cloudHeightGroupMeters(amountCode: String, heightM: Int?, cloudType: String = ""): String {
+        val heightCode = when {
+            heightM == null || heightM < 0 -> "///"
+            heightM <= 3000 -> "%03d".format((heightM / 30).coerceAtMost(100))
+            else -> {
+                val heightFt = heightM.toLong() * 1000L / 3048L
+                val thousandsOfFeet = (heightFt / 1000L).toInt().coerceAtLeast(10)
+                "%03d".format(thousandsOfFeet * 10)
+            }
+        }
+        return "$amountCode$heightCode$cloudType"
     }
 
     /**
