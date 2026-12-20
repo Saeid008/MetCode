@@ -121,8 +121,8 @@ class CloudEncodingTest {
     fun clFallbackUsesPredominantCloudWhenNoHigherPriorityConditionApplies() {
         val result = CloudTypes.derive(
             listOf(
-                CloudTypes.CloudLayer("2", "SC5", 900),
-                CloudTypes.CloudLayer("5", "CU1", 1000)
+                CloudTypes.CloudLayer("5", "SC5", 900),
+                CloudTypes.CloudLayer("2", "CU1", 1000)
             )
         )
         assertEquals(5, result.cl)
