@@ -261,7 +261,7 @@ class MainActivity : BaseActivity() {
             popup.menu.add(0, 2, 6, T("menu_about"))
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    1 -> showLanguageDialog(); 2 -> showAbout(); 3 -> Updater.check(this) { k, en, fa -> Td(k, en, fa) }
+                    1 -> showLanguageDialog(); 2 -> showPageId(4); 3 -> Updater.check(this) { k, en, fa -> Td(k, en, fa) }
                     4 -> showPageId(2); 5 -> showPageId(0); 6 -> showPageId(1); 8 -> showPageId(3); 7 -> showNightDialog()
                 }
                 true
@@ -272,6 +272,7 @@ class MainActivity : BaseActivity() {
         binding.btnMenuStation.setOnClickListener { open(it) }
         binding.btnMenuReports.setOnClickListener { open(it) }
         binding.btnMenuMinMx.setOnClickListener { open(it) }
+        binding.btnMenuAbout.setOnClickListener { open(it) }
     }
 
     private fun showNightDialog() {
@@ -298,22 +299,6 @@ class MainActivity : BaseActivity() {
                 if (code != Lang.get(this)) { Lang.set(this, code); restartApp() }
             }
             .setNegativeButton(T("close"), null)
-            .show()
-    }
-
-    private fun showAbout() {
-        val tv = TextView(this)
-        tv.text = T("about_text")
-        tv.textSize = 15f
-        Style.font(this, tv)
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        tv.setPadding(pad, pad / 2, pad, 0)
-        Linkify.addLinks(tv, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
-        tv.movementMethod = android.text.method.LinkMovementMethod.getInstance()
-        AlertDialog.Builder(this)
-            .setTitle(T("menu_about"))
-            .setView(tv)
-            .setPositiveButton(T("close"), null)
             .show()
     }
 
@@ -366,7 +351,7 @@ class MainActivity : BaseActivity() {
         binding.navHome.setOnClickListener { showPage(true) }
         binding.navStation.setOnClickListener { showPage(false) }
         binding.navUpdate.setOnClickListener { Updater.check(this) { k, en, fa -> Td(k, en, fa) } }
-        binding.navAbout.setOnClickListener { showAbout() }
+        binding.navAbout.setOnClickListener { showPageId(4) }
         // wind direction boxes: type it or pick 000 ... 360, 099 (variable) or "/" from the list; wind speed up to 0.4 means calm = 000
         val wd = (200 * resources.displayMetrics.density).toInt()
         for (f in listOf(binding.etDd, binding.etMaxWindDd, binding.etMaxGustDd, binding.etMmMaxDd)) {
@@ -405,6 +390,12 @@ class MainActivity : BaseActivity() {
         binding.tvNavStation.text = Td("nav_station", "Station", "ایستگاه")
         binding.tvNavUpdate.text = Td("nav_update", "Update", "به‌روزرسانی")
         binding.tvNavAbout.text = T("menu_about")
+        binding.tvAboutTitle.text = T("menu_about")
+        binding.tvAboutContent.text = T("about_text")
+        Style.font(this, binding.tvAboutContent)
+        Linkify.addLinks(binding.tvAboutContent, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
+        binding.tvAboutContent.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        binding.tvAboutContent.setLinkTextColor(ContextCompat.getColor(this, R.color.primary))
         binding.btnCopySynop.text = Td("copy_synop", "Copy SYNOP", "کپی SYNOP")
         binding.btnCopyMetar.text = Td("copy_metar", "Copy METAR", "کپی METAR")
 
@@ -470,12 +461,13 @@ class MainActivity : BaseActivity() {
         return cal
     }
 
-    /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMax report. */
+    /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMax report, 4 = About. */
     private fun showPageId(id: Int) {
         show(binding.pageHome, id == 0)
         show(binding.pageReports, id == 1)
         show(binding.pageStation, id == 2)
         show(binding.pageMinMx, id == 3)
+        show(binding.pageAbout, id == 4)
         show(binding.codePanel, id == 0)
         show(binding.codePanelMm, id == 3)
         // These actions belong to the Home editor only, not Reports or Station.
@@ -486,6 +478,7 @@ class MainActivity : BaseActivity() {
         binding.navReports.isSelected = id == 1
         binding.navStation.isSelected = id == 2
         binding.navMinMx.isSelected = id == 3
+        binding.navAbout.isSelected = id == 4
         if (id == 1) refreshReportList()
         if (id == 3) updateMinMxPage()
     }
