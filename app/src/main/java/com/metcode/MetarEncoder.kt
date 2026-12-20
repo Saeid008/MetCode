@@ -134,7 +134,9 @@ object MetarEncoder {
         val label = synopCloudTypeLabel.uppercase()
         return when {
             label.startsWith("CB") -> "CB"
-            label == "CU2" -> "TCU" // cumulus congestus = towering cumulus
+            // WMO CL=2 includes both Cumulus mediocris and congestus;
+            // the SYNOP genus alone cannot prove that the cloud is TCU.
+            // Keep TCU only for an explicitly identified towering-cumulus label.
             label.contains("TCU") -> "TCU"
             else -> ""
         }
