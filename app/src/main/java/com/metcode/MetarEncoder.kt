@@ -43,6 +43,56 @@ object MetarEncoder {
     }
 
     /**
+     * Selects the cloud layers that belong in an FM-15 METAR cloud report.
+     *
+     * WMO-No. 306, FM 15, Regulation 15.9.1.4:
+     *  - first group: lowest individual layer, regardless of amount;
+     *  - second group: next higher layer covering more than 2 oktas;
+     *  - third group: next higher layer covering more than 4 oktas;
+     *  - additionally: every observed significant convective layer (CB/TCU)
+     *    not already selected by one of the three main criteria.
+     *
+     * The returned groups are ordered from the lowest to the highest base.
+     * This affects METAR only; SYNOP cloud groups and CL/CM/CH/Nh are unchanged.
+     */
+    fun selectCloudLayers(layers: List<CloudTypes.CloudLayer>): List<CloudTypes.CloudLayer> {
+        val ordered = layers.withIndex()
+            .sortedBy { it.value.heightM ?: Int.MAX_VALUE }
+
+        if (ordered.isEmpty()) return emptyList()
+
+        fun oktas(position: Int): Int =
+            CloudTypes.amountToOktas(ordered[position].value.amount) ?: 0
+
+        val selected = mutableSetOf<Int>()
+
+        // First group: the lowest reported cloud layer, at any positive amount.
+        selected += 0
+
+        // Second group: the next higher layer with more than 2 oktas.
+        val secondPosition = (1 until ordered.size).firstOrNull { oktas(it) > 2 }
+        if (secondPosition != null) selected += secondPosition
+
+        // Third group: the next higher layer with more than 4 oktas.
+        // If no second group qualifies, search above the first group.
+        val thirdSearchStart = (secondPosition ?: 0) + 1
+        val thirdPosition = (thirdSearchStart until ordered.size).firstOrNull { oktas(it) > 4 }
+        if (thirdPosition != null) selected += thirdPosition
+
+        // Significant convective clouds are mandatory, even beyond the three
+        // standard groups. Do not duplicate a CB/TCU already selected above.
+        ordered.forEachIndexed { position, indexed ->
+            if (metarCloudSuffix(indexed.value.typeLabel).isNotEmpty()) {
+                selected += position
+            }
+        }
+
+        return ordered.mapIndexedNotNull { position, indexed ->
+            indexed.value.takeIf { position in selected }
+        }
+    }
+
+    /**
      * Cloud group, height in feet. METAR only ever writes a type suffix for
      * CB (cumulonimbus) or TCU (towering cumulus) -- every other cloud type
      * (plain CU, SC, ST, AS, AC, CI, etc.) gets no suffix at all. Confirmed
