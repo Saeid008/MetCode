@@ -144,10 +144,12 @@ object MetarWeather {
 
         val parsed = mapped.mapNotNull { parsePrecipitation(it) }
         val precipitation = parsed.filter { it.types.isNotEmpty() }
-        val needsPrecipitationType = wwCodes.any { it in setOf(95, 96, 97, 99) }
+        val needsPrecipitationType = wwCodes.any {
+            it in setOf(87, 88, 89, 90, 93, 94, 95, 96, 97, 99)
+        }
         if (needsPrecipitationType && precipitation.isEmpty()) {
-            // WW=95..97/99 guarantees precipitation with thunderstorm, but
-            // does not identify its exact type/size. Never emit bare TS here.
+            // These codes guarantee precipitation but do not always identify
+            // its METAR type/size. Never emit a bare TS group in that case.
             return mapped.filter { it != "TS" }
         }
         val hasThunderstorm = mapped.contains("TS")
