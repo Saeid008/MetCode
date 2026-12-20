@@ -253,7 +253,7 @@ class MainActivity : BaseActivity() {
             val popup = PopupMenu(this, v)
             popup.menu.add(0, 5, 0, Td("menu_home", "Home", "خانه"))
             popup.menu.add(0, 6, 1, Td("menu_reports", "Saved reports", "گزارش‌های ذخیره‌شده"))
-            popup.menu.add(0, 8, 1, Td("menu_minmax", "MinMx Report", "گزارش MinMx"))
+            popup.menu.add(0, 8, 1, Td("menu_minmax", "MinMax Report", "گزارش MinMax"))
             popup.menu.add(0, 4, 2, Td("menu_station", "Station settings", "تنظیمات ایستگاه"))
             popup.menu.add(0, 7, 3, Td("menu_dark", "Dark mode", "حالت شب"))
             popup.menu.add(0, 1, 4, T("menu_language"))
@@ -470,7 +470,7 @@ class MainActivity : BaseActivity() {
         return cal
     }
 
-    /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMx report. */
+    /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMax report. */
     private fun showPageId(id: Int) {
         show(binding.pageHome, id == 0)
         show(binding.pageReports, id == 1)
@@ -536,23 +536,48 @@ class MainActivity : BaseActivity() {
         req(binding.etRH, noHumidity)
     }
 
-    // ------------------------------------------------------------ MinMx report (05 and 12 UTC)
+    // ------------------------------------------------------------ MinMax report from saved SYNOP observations
 
-    private fun mmHour(): Int? = binding.etHour.int()?.takeIf { it in 0..23 }
+    /** Builds a UTC calendar for an actual saved SYNOP report, independent of the Home page clock. */
+    private fun minMaxReportCalendar(report: Report): Calendar =
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(Calendar.YEAR, report.year)
+            set(Calendar.MONTH, report.month - 1)
+            set(Calendar.DAY_OF_MONTH, report.day)
+            set(Calendar.HOUR_OF_DAY, report.hour)
+        }
 
-    /** 0 = the morning report (boxes shown from 00 to 09 UTC), 1 = the maximum temperature report (09 to 00 UTC). */
-    private fun mmSection(): Int? = mmHour()?.let { if (it < 9) 0 else 1 }
+    private fun minMaxCalendarKey(calendar: Calendar): Long =
+        (((calendar.get(Calendar.YEAR) * 100L + calendar.get(Calendar.MONTH) + 1) * 100L +
+            calendar.get(Calendar.DAY_OF_MONTH)) * 100L + calendar.get(Calendar.HOUR_OF_DAY))
 
-    /** The hour the report is saved with: 05 UTC for the morning report, 12 UTC for the maximum temperature report. */
-    private fun mmReportHour(): Int? = when (mmSection()) { 0 -> 5; 1 -> 12; else -> null }
+    /**
+     * Uses the reports in the 24-hour interval ending at the newest saved SYNOP for this station.
+     * No national fixed report hours (05/12 UTC) or unsaved Home-page time are assumed.
+     */
+    private fun minMaxSourceReports(): List<Report> {
+        if (selectedStationName.isBlank()) return emptyList()
+        val stationReports = ReportStore.load(this)
+            .filter { it.station == selectedStationName && it.kind == "synop" }
+        val latest = stationReports.maxByOrNull { it.sortKey } ?: return emptyList()
+        val start = minMaxReportCalendar(latest).apply { add(Calendar.HOUR_OF_DAY, -24) }
+        val startKey = minMaxCalendarKey(start)
+        return stationReports
+            .filter { it.sortKey >= startKey && it.sortKey <= latest.sortKey }
+            .sortedBy { it.sortKey }
+    }
+
+    private fun reportTimeLabel(report: Report): String =
+        "%04d-%02d-%02d %02d:00".format(Locale.US, report.year, report.month, report.day, report.hour)
 
     private fun setupMinMx() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
-        binding.tvNavMinMx.text = "MinMx"
-        binding.tvMinMxTitle.text = Td("mm_title", "MinMx Report", "گزارش MinMx")
-        binding.tvMmT05.text = Td("mm_t05", "Morning report (05 UTC): humidity, minimum temperature, maximum wind", "گزارش صبح (05 UTC): رطوبت، کمینهٔ دما و بیشینهٔ باد")
-        binding.tvMmT12.text = Td("mm_t12", "Report 12 UTC: maximum temperature", "گزارش 12 UTC: بیشینهٔ دما")
-        binding.tvMmNone.text = Td("mm_none", "Enter the hour on the Home page first. From 00 to 09 UTC the morning report boxes are shown, from 09 to 00 UTC the maximum temperature box.", "ابتدا ساعت را در صفحه خانه وارد کنید. از 00 تا 09 UTC کادرهای گزارش صبح و از 09 تا 00 UTC کادر بیشینهٔ دما نمایش داده می‌شود.")
+        binding.tvNavMinMx.text = "MinMax"
+        binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
+        binding.tvMmT05.text = Td("mm_t05", "Minimum temperature, relative humidity and maximum wind", "کمینهٔ دما، رطوبت نسبی و بیشینهٔ باد")
+        binding.tvMmT12.text = Td("mm_t12", "Maximum temperature", "بیشینهٔ دما")
+        binding.tvMmNone.text = Td("mm_none", "No saved SYNOP reports are available for this station. Save SYNOP reports first; MinMax values are calculated from the latest available 24-hour period.", "برای این ایستگاه گزارش SYNOP ذخیره‌شده‌ای وجود ندارد. ابتدا گزارش‌های SYNOP را ذخیره کنید؛ مقادیر MinMax از بازهٔ ۲۴ ساعتهٔ منتهی به آخرین گزارش محاسبه می‌شوند.")
         binding.tvMmL1.text = Td("mm_maxrh", "Max Humidity (%)", "بیشینهٔ رطوبت (%)")
         binding.tvMmL2.text = Td("mm_minrh", "Min Humidity (%)", "کمینهٔ رطوبت (%)")
         binding.tvMmL3.text = Td("mm_mint", "Min Temp (°C)", "کمینهٔ دما (°C)")
@@ -560,9 +585,9 @@ class MainActivity : BaseActivity() {
         binding.tvMmL5.text = Td("mm_maxdd", "Max Wind Direction (°)", "جهت بیشینهٔ باد (°)")
         binding.tvMmL6.text = Td("mm_maxt", "Max Temp (°C)", "بیشینهٔ دما (°C)")
         binding.btnMmSave.text = Td("btn_save_report", "Save report", "ذخیره گزارش")
-        binding.btnMmCopy.text = Td("mm_copy", "Copy MinMx", "کپی MinMx")
+        binding.btnMmCopy.text = Td("mm_copy", "Copy MinMax", "کپی MinMax")
         binding.btnMmSave.setOnClickListener { saveMinMx(false) }
-        binding.btnMmCopy.setOnClickListener { saveMinMx(true); copyText("MinMx", minMxCode()) }
+        binding.btnMmCopy.setOnClickListener { saveMinMx(true); copyText("MinMax", minMxCode()) }
         val w = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -577,14 +602,24 @@ class MainActivity : BaseActivity() {
         for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT)) f.addTextChangedListener(w)
     }
 
-    /** 05 UTC shows five boxes, 12 UTC only Max Temp; the boxes are filled from the saved reports of the last 24 hours. */
+    /** Shows both minimum and maximum fields and fills every value from the same saved-report interval. */
     private fun updateMinMxPage() {
-        val h = mmHour()
-        show(binding.secMm05, mmSection() == 0)
-        show(binding.secMm12, mmSection() == 1)
-        show(binding.tvMmNone, h == null)
-        binding.tvMmHour.text = Td("mm_hour", "Report hour", "ساعت گزارش") + ": " + (if (h == null) "--" else "%02d:00 UTC".format(h))
-        autofillMinMx(h)
+        val reports = minMaxSourceReports()
+        val hasReports = reports.isNotEmpty()
+        show(binding.secMm05, hasReports)
+        show(binding.secMm12, hasReports)
+        show(binding.tvMmNone, !hasReports)
+
+        val first = reports.firstOrNull()
+        val last = reports.lastOrNull()
+        binding.tvMmHour.text = if (first != null && last != null) {
+            Td("mm_period", "Saved SYNOP data", "گزارش‌های مبنای محاسبه") +
+                ": ${reportTimeLabel(first)} – ${reportTimeLabel(last)} UTC (${reports.size})"
+        } else {
+            Td("mm_period", "Saved SYNOP data", "گزارش‌های مبنای محاسبه") + ": --"
+        }
+
+        autofillMinMx(reports)
         binding.tvMinMxOut.text = minMxCode()
     }
 
@@ -595,65 +630,64 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    private fun autofillMinMx(h: Int?) {
-        val day = binding.etDay.int()
-        val rep = mmReportHour()
-        if (selectedStationName.isEmpty() || day == null || rep == null) return
-        fun key(c: Calendar) = (((c.get(Calendar.YEAR) * 100L + c.get(Calendar.MONTH) + 1) * 100L + c.get(Calendar.DAY_OF_MONTH)) * 100L + c.get(Calendar.HOUR_OF_DAY))
-        val lo = key(reportTimeCalendar(day, rep, 24))
-        val hi = key(reportTimeCalendar(day, rep, 0))
-        val rs = ReportStore.load(this).filter { it.station == selectedStationName && it.kind == "synop" && it.sortKey > lo && it.sortKey <= hi }
-        fun num(r: Report, k: String): Double? = parseNumber(r.fields.optString(k))
-        val temps = rs.mapNotNull { it.dry }
-        if (rep == 5) {
-            val rh = rs.mapNotNull { num(it, "rh") }
-            val wind = rs.filter { num(it, "ff") != null }.maxByOrNull { num(it, "ff")!! }
-            autoFillBox("mmMaxRh", binding.etMmMaxRh, rh.maxOrNull()?.f1())
-            autoFillBox("mmMinRh", binding.etMmMinRh, rh.minOrNull()?.f1())
-            autoFillBox("mmMinT", binding.etMmMinT, temps.minOrNull()?.f1())
-            autoFillBox("mmMaxFf", binding.etMmMaxFf, wind?.let { num(it, "ff") }?.f1())
-            autoFillBox("mmMaxDd", binding.etMmMaxDd, wind?.fields?.optString("dd")?.takeIf { it.isNotBlank() })
-        } else {
-            autoFillBox("mmMaxT", binding.etMmMaxT, temps.maxOrNull()?.f1())
-        }
+    /** Calculates all extrema from the same 24-hour window of saved SYNOP reports. */
+    private fun autofillMinMx(reports: List<Report>) {
+        fun num(r: Report, key: String): Double? = parseNumber(r.fields.optString(key))
+        val temps = reports.mapNotNull { it.dry }
+        val humidities = reports.mapNotNull { num(it, "rh")?.takeIf { value -> value in 0.0..100.0 } }
+        val maxWind = reports.mapNotNull { report ->
+            num(report, "ff")?.let { speed -> report to speed }
+        }.maxByOrNull { it.second }
+
+        autoFillBox("mmMaxRh", binding.etMmMaxRh, humidities.maxOrNull()?.f1())
+        autoFillBox("mmMinRh", binding.etMmMinRh, humidities.minOrNull()?.f1())
+        autoFillBox("mmMinT", binding.etMmMinT, temps.minOrNull()?.f1())
+        autoFillBox("mmMaxT", binding.etMmMaxT, temps.maxOrNull()?.f1())
+        autoFillBox("mmMaxFf", binding.etMmMaxFf, maxWind?.second?.f1())
+        autoFillBox("mmMaxDd", binding.etMmMaxDd, maxWind?.first?.fields?.optString("dd")?.takeIf { it.isNotBlank() })
     }
 
     /** "40827 20094 30057 40018 51408=" at 05 UTC (Tmin, max RH, min RH, max wind); "40827 10237=" at 12 UTC (Tmax). */
     private fun minMxCode(): String {
         if (preserveSavedCodes && editingReportKind == "minmax" && preservedMinMxCode.isNotEmpty()) return preservedMinMxCode
         val wmo = binding.etSynopCode.text.toString().trim().ifEmpty { "/////" }
-        fun rh(prefix: String, f: EditText) = f.num()?.let { prefix + "%03d".format(Math.round(it).toInt().coerceIn(0, 100)) } ?: (prefix.take(1) + "////")
-        val groups = when (mmReportHour()) {
-            5 -> listOf(
-                binding.etMmMinT.num()?.let { SynopEncoder.groupTmin(it) } ?: "2////",
-                rh("30", binding.etMmMaxRh),
-                rh("40", binding.etMmMinRh),
-                "5" + (binding.etMmMaxDd.int()?.let { if (it == 99) "99" else "%02d".format(Math.round(it / 10.0).toInt()) } ?: "//") +
-                    (binding.etMmMaxFf.int()?.let { "%02d".format(it.coerceIn(0, 99)) } ?: "//")
-            )
-            12 -> listOf(binding.etMmMaxT.num()?.let { SynopEncoder.groupTmax(it) } ?: "1////")
-            else -> return ""
-        }
+        fun rh(prefix: String, f: EditText) =
+            f.num()?.let { prefix + "%03d".format(Math.round(it).toInt().coerceIn(0, 100)) }
+                ?: (prefix.take(1) + "////")
+
+        // Keep both temperature extremes and the humidity/wind extremes together.
+        val groups = listOf(
+            binding.etMmMaxT.num()?.let { SynopEncoder.groupTmax(it) } ?: "1////",
+            binding.etMmMinT.num()?.let { SynopEncoder.groupTmin(it) } ?: "2////",
+            rh("30", binding.etMmMaxRh),
+            rh("40", binding.etMmMinRh),
+            "5" + (binding.etMmMaxDd.int()?.let {
+                if (it == 99) "99" else "%02d".format(Math.round(it / 10.0).toInt())
+            } ?: "//") +
+                (binding.etMmMaxFf.int()?.let { "%02d".format(it.coerceIn(0, 99)) } ?: "//")
+        )
         return "$wmo ${groups.joinToString(" ")}=\nNNNN"
     }
 
     private fun saveMinMx(quiet: Boolean): Boolean {
-        val day = binding.etDay.int()
-        val hour = mmReportHour()
+        val latestSource = minMaxSourceReports().lastOrNull()
         val code = minMxCode()
-        if (selectedStationName.isEmpty() || day == null || hour == null || code.isEmpty()) {
-            if (!quiet) Toast.makeText(this, Td("report_no", "Select a station and fill in the report first", "ابتدا ایستگاه را انتخاب و گزارش را تکمیل کنید"), Toast.LENGTH_SHORT).show()
+        if (selectedStationName.isEmpty() || latestSource == null || code.isEmpty()) {
+            if (!quiet) Toast.makeText(this,
+                Td("report_no", "Select a station and save at least one SYNOP report first", "ایستگاه را انتخاب کنید و ابتدا دست‌کم یک گزارش SYNOP ذخیره کنید"),
+                Toast.LENGTH_SHORT).show()
             return false
         }
-        val c = reportTimeCalendar(day, hour, 0)
+
+        // Timestamp the summary with the newest source observation, not a fixed national 05/12 UTC hour.
         val sameReportKind = editingReportKind == "minmax"
         val id = if (sameReportKind) editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
         val snapshotVersion = if (sameReportKind) editingSnapshotVersion else 1
         val fields = snapshotFields().put("_snapshotVersion", snapshotVersion)
-        ReportStore.upsert(this, Report(id, selectedStationName, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
-            c.get(Calendar.DAY_OF_MONTH), hour, code, "", null, null, fields, "minmax"))
-        // Keep the editing identity only when this report was opened from Saved Reports.
-        // A regular save must not cause the next report to overwrite the previous one.
+        ReportStore.upsert(this, Report(
+            id, selectedStationName, latestSource.year, latestSource.month, latestSource.day,
+            latestSource.hour, code, "", null, null, fields, "minmax"
+        ))
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
         return true
     }
@@ -785,7 +819,7 @@ class MainActivity : BaseActivity() {
                 }
             }
             card.addView(TextView(this).apply {
-                text = "%04d/%02d/%02d   %02d:00 UTC   \u00B7   %s%s".format(r.year, r.month, r.day, r.hour, r.station, if (r.kind == "minmax") "   [MinMx]" else "")
+                text = "%04d/%02d/%02d   %02d:00 UTC   \u00B7   %s%s".format(r.year, r.month, r.day, r.hour, r.station, if (r.kind == "minmax") "   [MinMax]" else "")
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.primary)); setTypeface(typeface, Typeface.BOLD); textSize = 14f
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
             })
