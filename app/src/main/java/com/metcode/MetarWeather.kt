@@ -31,8 +31,7 @@ object MetarWeather {
             9 -> listOf("VCDS") // within sight; SYNOP does not tell whether it is at the aerodrome.
 
             10 -> listOf("BR")
-            11 -> listOf("BCFG")
-            12 -> listOf("MIFG")
+            11, 12 -> listOf("MIFG") // both describe shallow fog below 2 m.
             13 -> listOf("TS") // Lightning detected at the aerodrome: report TS per ICAO.
             // 14..16: precipitation is in sight/nearby, but ww does not say
             // that it is a shower; VCSH must not be invented.
@@ -97,10 +96,9 @@ object MetarWeather {
             84 -> listOf("SHRASN")
             85 -> listOf("-SHSN")
             86 -> listOf("SHSN")
-            87 -> listOf("-SHGS")
-            88 -> listOf("SHGS")
-            89 -> listOf("-SHGR")
-            90 -> listOf("SHGR")
+            // WW=87/88 cannot distinguish snow pellets (GS) from ice pellets (PL).
+            // WW=89/90 uses asterisked hail without the diameter needed for GR vs GS.
+            87, 88, 89, 90 -> emptyList()
 
             // Thunderstorm in the preceding hour, but not at observation time:
             // report only the precipitation that is still occurring.
@@ -110,15 +108,11 @@ object MetarWeather {
             // precipitation type cannot be recovered from the SYNOP code.
             93, 94 -> emptyList()
 
-            // Current thunderstorm. For ww=95/97 the precipitation type
-            // (rain and/or snow) is not specified; report TS without inventing
-            // TSRA or TSSN. Intensity cannot be attached to TS alone.
-            95 -> listOf("TS")
-            // WMO's asterisked hail does not give stone diameter. GS is the
-            // conservative default for small hail/snow pellets; observers must
-            // verify the hail size before treating this as an exact match.
-            96 -> listOf("TSGS")
-            97 -> listOf("TS")
+            // Keep a TS marker so another selected WW code can supply its
+            // missing precipitation type (e.g. WW=60 -> TSRA, WW=70 -> TSSN).
+            // Without a precipitation type, TS alone would falsely imply no
+            // precipitation; toMetarGroups therefore suppresses the bare marker.
+            95, 96, 97, 99 -> listOf("TS")
             // Duststorm/sandstorm is a separate phenomenon group.
             98 -> listOf("TS", "DS")
             99 -> listOf("+TSGS")
@@ -131,6 +125,7 @@ object MetarWeather {
         return when (ww) {
             4, 5, 6 -> groups.takeIf { visM <= 5000 } ?: emptyList()
             10 -> groups.takeIf { visM in 1000..5000 } ?: emptyList()
+            11, 12 -> groups.takeIf { visM in 1000..10000 } ?: emptyList()
             in 42..47, 48, 49 -> groups.takeIf { visM < 1000 } ?: emptyList()
             else -> groups
         }
@@ -150,6 +145,12 @@ object MetarWeather {
 
         val parsed = mapped.mapNotNull { parsePrecipitation(it) }
         val precipitation = parsed.filter { it.types.isNotEmpty() }
+        val needsPrecipitationType = wwCodes.any { it in setOf(95, 96, 97, 99) }
+        if (needsPrecipitationType && precipitation.isEmpty()) {
+            // WW=95..97/99 guarantees precipitation with thunderstorm, but
+            // does not identify its exact type/size. Never emit bare TS here.
+            return mapped.filter { it != "TS" }
+        }
         val hasThunderstorm = mapped.contains("TS")
         val combined = combinePrecipitation(precipitation, hasThunderstorm)
 
@@ -260,5 +261,5 @@ object MetarWeather {
      * CAVOK in those cases.
      */
     fun hasUnmappedCurrentWeather(ww: Int?): Boolean =
-        ww != null && ww in setOf(14, 15, 16, 76, 78, 93, 94)
+        ww != null && ww in setOf(14, 15, 16, 76, 78, 87, 88, 89, 90, 93, 94, 95, 96, 97, 99)
 }
