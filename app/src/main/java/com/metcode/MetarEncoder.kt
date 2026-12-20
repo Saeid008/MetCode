@@ -57,6 +57,12 @@ object MetarEncoder {
      */
     fun selectCloudLayers(layers: List<CloudTypes.CloudLayer>): List<CloudTypes.CloudLayer> {
         val ordered = layers.withIndex()
+            // METAR has no "trace" cloud amount. Keep trace CB/TCU because
+            // significant convective clouds must still be reported.
+            .filter {
+                it.value.amount != "TR" ||
+                    metarCloudSuffix(it.value.typeLabel, it.value.toweringCumulus).isNotEmpty()
+            }
             .sortedBy { it.value.heightM ?: Int.MAX_VALUE }
 
         if (ordered.isEmpty()) return emptyList()
