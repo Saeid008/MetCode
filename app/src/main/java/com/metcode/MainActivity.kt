@@ -613,10 +613,10 @@ class MainActivity : BaseActivity() {
         val first = reports.firstOrNull()
         val last = reports.lastOrNull()
         binding.tvMmHour.text = if (first != null && last != null) {
-            Td("mm_period", "Saved SYNOP data", "گزارش‌های مبنای محاسبه") +
+            Td("mm_period", "Saved SYNOP reports (latest 24 h)", "گزارش‌های SYNOP مبنای محاسبه (۲۴ ساعت منتهی به آخرین گزارش)") +
                 ": ${reportTimeLabel(first)} – ${reportTimeLabel(last)} UTC (${reports.size})"
         } else {
-            Td("mm_period", "Saved SYNOP data", "گزارش‌های مبنای محاسبه") + ": --"
+            Td("mm_period", "Saved SYNOP reports (latest 24 h)", "گزارش‌های SYNOP مبنای محاسبه (۲۴ ساعت منتهی به آخرین گزارش)") + ": --"
         }
 
         autofillMinMx(reports)
