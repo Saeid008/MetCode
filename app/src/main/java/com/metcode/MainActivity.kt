@@ -1474,6 +1474,9 @@ class MainActivity : BaseActivity() {
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             layerHeightFields[i].addTextChangedListener(watcher { autoH() })
+            layerTcuChecks[i].setOnCheckedChangeListener { _, _ ->
+                if (!isRestoringReport) scheduleRefresh()
+            }
         }
         onNChanged()
     }
