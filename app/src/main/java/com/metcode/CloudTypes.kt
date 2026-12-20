@@ -68,8 +68,9 @@ object CloudTypes {
      * Layers with no height are compared individually because their base
      * level cannot safely be assumed to match another layer.
      *
-     * CL/CM/CH still report the category code figure with the greatest
-     * individual amount in that category.
+     * CL/CM/CH are selected using the WMO International Cloud Atlas
+     * priority instructions; amount is considered only for CL fallback
+     * cases where the Atlas explicitly requires predominance.
      */
     fun derive(layers: List<CloudLayer>, totalCloudAmount: String? = null): DerivedCloudGroup {
         val classified = layers.mapNotNull { layer ->
@@ -79,11 +80,50 @@ object CloudTypes {
             Triple(layer, oktas, info)
         }
 
-        val byCategory = mutableMapOf<CloudCategory, Pair<Int, Int>>() // category -> (codeFigure, amount)
-        for ((_, oktas, info) in classified) {
-            val existing = byCategory[info.category]
-            if (existing == null || oktas > existing.second) {
-                byCategory[info.category] = Pair(info.codeFigure, oktas)
+        // CL/CM/CH are selected by the WMO International Cloud Atlas
+        // priority rules, not by the largest individual cloud amount.
+        // Amount is used only where WMO explicitly requires predominance.
+        fun selectCode(category: CloudCategory): Int {
+            val categoryLayers = classified.filter { it.third.category == category }
+            if (categoryLayers.isEmpty()) return 0
+
+            val labels = categoryLayers.map { it.first.typeLabel.trim().uppercase() }.toSet()
+            val amountsByCode = categoryLayers.groupBy { it.third.codeFigure }
+                .mapValues { (_, entries) -> entries.sumOf { it.second } }
+
+            return when (category) {
+                CloudCategory.CL -> {
+                    // WMO 2.8.3.1: highest-priority applicable condition first.
+                    when {
+                        "CB9" in labels -> 9
+                        "CB3" in labels -> 3
+                        "SC4" in labels -> 4
+                        "CU,SC8" in labels -> 8
+                        "CU2" in labels -> 2
+                        else -> {
+                            // Only the remaining CL cases are selected by predominance.
+                            listOf(7, 6, 5, 1)
+                                .filter { it in amountsByCode }
+                                .maxWithOrNull(
+                                    compareBy<Int> { amountsByCode[it] ?: 0 }
+                                        .thenBy { listOf(7, 6, 5, 1).indexOf(it) * -1 }
+                                ) ?: 0
+                        }
+                    }
+                }
+                CloudCategory.CM -> {
+                    // WMO 2.8.3.2 priority sequence. AC coexisting with
+                    // AS/NS is represented by the combined AC,AS7 choice.
+                    listOf(9, 8, 7, 6, 5, 4, 3, 1, 2)
+                        .firstOrNull { code -> categoryLayers.any { it.third.codeFigure == code } }
+                        ?: 0
+                }
+                CloudCategory.CH -> {
+                    // WMO 2.8.3.3 priority sequence.
+                    listOf(9, 7, 8, 6, 5, 4, 3, 2, 1)
+                        .firstOrNull { code -> categoryLayers.any { it.third.codeFigure == code } }
+                        ?: 0
+                }
             }
         }
 
@@ -112,9 +152,9 @@ object CloudTypes {
 
         return DerivedCloudGroup(
             nh = nh,
-            cl = byCategory[CloudCategory.CL]?.first ?: 0,
-            cm = byCategory[CloudCategory.CM]?.first ?: 0,
-            ch = byCategory[CloudCategory.CH]?.first ?: 0
+            cl = selectCode(CloudCategory.CL),
+            cm = selectCode(CloudCategory.CM),
+            ch = selectCode(CloudCategory.CH)
         )
     }
 
