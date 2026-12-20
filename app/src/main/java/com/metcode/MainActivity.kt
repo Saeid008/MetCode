@@ -652,7 +652,7 @@ class MainActivity : BaseActivity() {
                 Td("mm_max_period", "Maximum observation time", "زمان ثبت بیشینه")
             }
             Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارشات ذخیره شده.") +
-                "\\n$reportName: ${minMaxReportTimeLabel(period.endpoint)} UTC"
+                "\n$reportName: ${minMaxReportTimeLabel(period.endpoint)} UTC"
         } else {
             Td("mm_period", "No temperature observation available", "گزارش دمایی برای محاسبه موجود نیست")
         }
