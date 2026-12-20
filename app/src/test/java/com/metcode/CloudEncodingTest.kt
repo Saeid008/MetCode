@@ -307,6 +307,8 @@ class CloudEncodingTest {
         assertEquals(listOf("TS"), MetarWeather.fromSynopWw(99))
         assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(95)))
         assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(96)))
+        assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(13, 87)))
+        assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(13, 93)))
         assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(95, 60)))
         assertEquals(listOf("TSSN"), MetarWeather.toMetarGroups(listOf(95, 72)))
         assertEquals(listOf("TSPL"), MetarWeather.toMetarGroups(listOf(96, 79)))
