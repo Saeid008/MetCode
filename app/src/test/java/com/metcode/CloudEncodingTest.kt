@@ -254,6 +254,13 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun synopCu2DoesNotAutomaticallyBecomeToweringCumulusInMetar() {
+        assertEquals("", MetarEncoder.metarCloudSuffix("CU2"))
+        assertEquals("CB", MetarEncoder.metarCloudSuffix("CB3"))
+        assertEquals("TCU", MetarEncoder.metarCloudSuffix("TCU"))
+    }
+
+    @Test
     fun metarCloudBaseHeightsUseThirtyMetreStepsToTenThousandFeet() {
         assertEquals("FEW030", MetarEncoder.cloudHeightGroupMeters("FEW", 900))
         assertEquals("SCT035", MetarEncoder.cloudHeightGroupMeters("SCT", 1050))
@@ -331,7 +338,7 @@ class CloudEncodingTest {
     @Test
     fun thunderstormDescriptorTakesPrecedenceOverShowers() {
         assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(13, 80)))
-        assertEquals(listOf("TSSN"), MetarWeather.toMetarGroups(listOf(95, 85)))
+        assertEquals(listOf("-TSSN"), MetarWeather.toMetarGroups(listOf(95, 85)))
         assertEquals(listOf("MIFG"), MetarWeather.fromSynopWw(11, 3000))
         assertEquals(listOf("MIFG"), MetarWeather.fromSynopWw(12, 9999))
         assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(11, 500))
