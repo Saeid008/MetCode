@@ -321,7 +321,7 @@ class CloudEncodingTest {
 
     @Test
     fun synopCodesWithoutAnExactMetarPresentWeatherEquivalentAreNotGuessed() {
-        for (ww in listOf(14, 15, 16, 76, 78, 93, 94)) {
+        for (ww in listOf(14, 15, 16, 76, 78, 87, 88, 89, 90, 93, 94, 95, 96, 97, 99)) {
             assertEquals("ww=$ww", emptyList<String>(), MetarWeather.fromSynopWw(ww))
             assertEquals(true, MetarWeather.hasUnmappedCurrentWeather(ww))
         }
@@ -352,7 +352,7 @@ class CloudEncodingTest {
     @Test
     fun thunderstormIsCombinedWithCompatiblePrecipitation() {
         assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(13, 60)))
-        assertEquals(listOf("TSGSRA"), MetarWeather.toMetarGroups(listOf(96, 60)))
+        assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(96, 60)))
     }
 
     @Test
