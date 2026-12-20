@@ -115,7 +115,6 @@ object MetarWeather {
             95, 96, 97, 99 -> listOf("TS")
             // Duststorm/sandstorm is a separate phenomenon group.
             98 -> listOf("TS", "DS")
-            99 -> listOf("+TSGS")
 
             else -> emptyList()
         }
