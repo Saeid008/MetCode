@@ -1759,7 +1759,7 @@ class MainActivity : BaseActivity() {
             } else if (validLayers.isEmpty()) {
                 if (n == "0") m.add("NSC")
             } else {
-                for (l in validLayers.sortedBy { it.heightM ?: Int.MAX_VALUE }) {
+                for (l in MetarEncoder.selectCloudLayers(validLayers)) {
                     val oktas = CloudTypes.amountToOktas(l.amount) ?: continue
                     m.add(MetarEncoder.cloudHeightGroupMeters(MetarEncoder.cloudAmountCode(oktas), l.heightM ?: 0, MetarEncoder.metarCloudSuffix(l.typeLabel)))
                 }
