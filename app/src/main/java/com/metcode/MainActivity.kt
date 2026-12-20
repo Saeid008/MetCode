@@ -865,6 +865,49 @@ class MainActivity : BaseActivity() {
         updateInfoCards()
     }
 
+    /**
+     * Restores the four cloud layers after N has rebuilt their value adapters.
+     *
+     * The generic snapshot restore runs before onNChanged(), while each cloud
+     * amount Spinner may still contain only "-". Restoring those values at
+     * that point silently fails. This second pass runs after the adapters have
+     * been rebuilt from the saved total cloud amount.
+     */
+    private fun restoreCloudLayerSnapshot(fields: JSONObject) {
+        val captions = listOf(
+            binding.tvCloud1Code, binding.tvCloud2Code,
+            binding.tvCloud3Code, binding.tvCloud4Code
+        )
+
+        for (i in 0 until 4) {
+            val n = i + 1
+            val amountKey = "spCloud${n}Value"
+            val typeKey = "spCloud${n}Type"
+            val heightKey = "etCloud${n}Height"
+
+            val amount = if (fields.has(amountKey)) fields.optString(amountKey)
+                else fields.optString("c${n}v", "-")
+            val type = if (fields.has(typeKey)) fields.optString(typeKey)
+                else fields.optString("c${n}t", "-")
+            val height = if (fields.has(heightKey)) fields.optString(heightKey)
+                else fields.optString("c${n}h", "")
+
+            setSpinnerValue(layerValueSpinners[i], amount)
+            applyLayerEnable(i)
+
+            if (layerTypeSpinners[i].isEnabled) {
+                setSpinnerValue(layerTypeSpinners[i], type)
+            }
+            if (layerHeightFields[i].isEnabled) {
+                setField(layerHeightFields[i], height)
+                val heightM = parseNumber(height)?.roundToInt()
+                captions[i].text = heightM?.let { "hshs " + "%02d".format(CloudTypes.hshsCode(it)) } ?: ""
+            } else {
+                captions[i].text = ""
+            }
+        }
+    }
+
     /** Opens a selected saved report in the matching editor page instead of showing an edit dialog. */
     private fun editReport(r: Report) {
         editingReportId = r.id
@@ -897,6 +940,7 @@ class MainActivity : BaseActivity() {
             applyIxLock()
             applyHourSections(r.hour)
             onNChanged()
+            restoreCloudLayerSnapshot(r.fields)
             for (i in 0 until 4) applyLayerEnable(i)
             updateCloudDerived()
             showPageId(if (r.kind == "minmax") 3 else 0)
