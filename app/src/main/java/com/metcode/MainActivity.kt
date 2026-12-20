@@ -583,8 +583,12 @@ class MainActivity : BaseActivity() {
             set(Calendar.MILLISECOND, 0)
         }
         val windowEnd = (windowStart.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_MONTH, 1)
-            if (isMinimum) set(Calendar.HOUR_OF_DAY, 9) else set(Calendar.HOUR_OF_DAY, 0)
+            if (isMinimum) {
+                set(Calendar.HOUR_OF_DAY, 9)
+            } else {
+                add(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+            }
         }
         val startKey = minMaxCalendarKey(windowStart)
         val endKey = minMaxCalendarKey(windowEnd)
@@ -642,7 +646,6 @@ class MainActivity : BaseActivity() {
         show(binding.tvMmNone, period == null)
 
         binding.tvMmHour.text = if (period != null) {
-            val first = period.reports.firstOrNull()
             val reportName = if (period.isMinimum) {
                 Td("mm_min_period", "Minimum observation", "زمان ثبت کمینه")
             } else {
@@ -653,8 +656,22 @@ class MainActivity : BaseActivity() {
             } else {
                 Td("mm_max_window", "Maximum report window", "بازهٔ گزارش بیشینه")
             }
+            val startHour = if (period.isMinimum) 0 else 9
+            val endHour = if (period.isMinimum) 9 else 0
+            val windowStart = minMaxReportCalendar(period.endpoint).apply { set(Calendar.HOUR_OF_DAY, startHour) }
+            val windowEnd = (windowStart.clone() as Calendar).apply {
+                if (!period.isMinimum) add(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, endHour)
+            }
+            val windowText = "%04d-%02d-%02d %02d:00 – %04d-%02d-%02d %02d:00 UTC".format(
+                Locale.US,
+                windowStart.get(Calendar.YEAR), windowStart.get(Calendar.MONTH) + 1,
+                windowStart.get(Calendar.DAY_OF_MONTH), startHour,
+                windowEnd.get(Calendar.YEAR), windowEnd.get(Calendar.MONTH) + 1,
+                windowEnd.get(Calendar.DAY_OF_MONTH), endHour
+            )
             "$reportName: ${minMaxReportTimeLabel(period.endpoint)} UTC\n" +
-                "$windowLabel: ${first?.let { minMaxReportTimeLabel(it) } ?: "--"} – ${minMaxReportTimeLabel(period.endpoint)} UTC (${period.reports.size})"
+                "$windowLabel: $windowText (${period.reports.size})"
         } else {
             Td("mm_period", "No temperature observation available", "گزارش دمایی برای محاسبه موجود نیست")
         }
