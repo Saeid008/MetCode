@@ -129,10 +129,121 @@ object MetarWeather {
         if (visM == null) return groups
 
         return when (ww) {
-            4, 5, 6, 7 -> groups.takeIf { visM <= 5000 } ?: emptyList()
+            4, 5, 6 -> groups.takeIf { visM <= 5000 } ?: emptyList()
             10 -> groups.takeIf { visM in 1000..5000 } ?: emptyList()
             in 42..47, 48, 49 -> groups.takeIf { visM < 1000 } ?: emptyList()
             else -> groups
+        }
+    }
+
+    /**
+     * Converts selected SYNOP WW codes into METAR groups.
+     *
+     * The selections are treated as simultaneous. Compatible precipitation
+     * types are combined into one group as required by ICAO Annex 3 4.4.2.9(c).
+     * Separate phenomena are ordered as precipitation, obscuration, then other,
+     * and the METAR limit of three groups is enforced.
+     */
+    fun toMetarGroups(wwCodes: List<Int>, visM: Int? = null): List<String> {
+        val mapped = wwCodes.flatMap { fromSynopWw(it, visM) }.distinct()
+        if (mapped.isEmpty()) return emptyList()
+
+        val parsed = mapped.mapNotNull { parsePrecipitation(it) }
+        val precipitation = parsed.filter { it.types.isNotEmpty() }
+        val hasThunderstorm = mapped.contains("TS")
+        val combined = combinePrecipitation(precipitation, hasThunderstorm)
+
+        val groups = if (combined != null) {
+            val consumed = precipitation.map { it.original }.toSet() +
+                if (hasThunderstorm && combined.contains("TS")) setOf("TS") else emptySet()
+            listOf(combined) + mapped.filter { it !in consumed }
+        } else {
+            mapped
+        }
+
+        return groups.distinct()
+            .sortedWith(compareBy<String> { groupOrder(it) })
+            .take(3)
+    }
+
+    private data class ParsedPrecipitation(
+        val original: String,
+        val intensity: String,
+        val descriptor: String,
+        val types: List<String>
+    )
+
+    private val precipitationTypes = listOf("DZ", "RA", "SN", "SG", "PL", "GR", "GS")
+
+    private fun parsePrecipitation(group: String): ParsedPrecipitation? {
+        var value = group
+        val intensity = when {
+            value.startsWith("-") -> { value = value.drop(1); "-" }
+            value.startsWith("+") -> { value = value.drop(1); "+" }
+            else -> ""
+        }
+        val descriptor = when {
+            value.startsWith("TS") -> "TS"
+            value.startsWith("SH") -> "SH"
+            value.startsWith("FZ") -> "FZ"
+            else -> ""
+        }
+        value = value.drop(descriptor.length)
+        if (value.isEmpty()) return null
+
+        val types = mutableListOf<String>()
+        var remaining = value
+        while (remaining.isNotEmpty()) {
+            val type = precipitationTypes.firstOrNull { remaining.startsWith(it) } ?: return null
+            types += type
+            remaining = remaining.drop(type.length)
+        }
+        return ParsedPrecipitation(group, intensity, descriptor, types)
+    }
+
+    private fun combinePrecipitation(
+        precipitation: List<ParsedPrecipitation>,
+        hasThunderstorm: Boolean
+    ): String? {
+        if (precipitation.isEmpty()) return null
+
+        val descriptors = precipitation.map { it.descriptor }.filter { it.isNotEmpty() }.distinct()
+        val descriptor = when {
+            descriptors.size > 1 -> return null
+            descriptors.size == 1 -> descriptors.single()
+            hasThunderstorm -> "TS"
+            else -> ""
+        }
+
+        // SH and FZ must apply explicitly and consistently to every component.
+        if (descriptor == "SH" && precipitation.any { it.descriptor != "SH" }) return null
+        if (descriptor == "FZ" && precipitation.any { it.descriptor != "FZ" }) return null
+        if (descriptor == "TS" && precipitation.any { it.descriptor !in setOf("", "TS") }) return null
+
+        val types = precipitation.flatMap { it.types }.distinct()
+        val allowed = when (descriptor) {
+            "TS", "SH" -> setOf("RA", "SN", "GS", "GR")
+            "FZ" -> setOf("DZ", "RA")
+            else -> precipitationTypes.toSet()
+        }
+        if (types.any { it !in allowed }) return null
+        if ("GS" in types && "GR" in types) return null
+
+        val intensity = when {
+            precipitation.any { it.intensity == "+" } -> "+"
+            precipitation.all { it.intensity == "-" } -> "-"
+            else -> ""
+        }
+        return intensity + descriptor + types.joinToString("")
+    }
+
+    private fun groupOrder(group: String): Int {
+        if (parsePrecipitation(group)?.types?.isNotEmpty() == true) return 0
+        return when (group.removePrefix("-").removePrefix("+")) {
+            "BR", "FG", "BCFG", "MIFG", "PRFG", "FZFG",
+            "FU", "HZ", "DU", "SA", "VA", "BLDU", "BLSA",
+            "BLSN", "DRSN", "DRDU", "DRSA" -> 1
+            else -> 2
         }
     }
 
