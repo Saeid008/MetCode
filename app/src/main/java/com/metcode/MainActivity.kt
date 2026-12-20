@@ -1772,7 +1772,10 @@ class MainActivity : BaseActivity() {
             .take(3)
         val unmappedCurrentWeather = selectedWw.any { MetarWeather.hasUnmappedCurrentWeather(it) }
         val skyObscured = n == "9"
-        val lowOrConvective = validLayers.any { (it.heightM ?: 0) < 1500 || MetarEncoder.metarCloudSuffix(it.typeLabel).orEmpty().isNotEmpty() }
+        val lowOrConvective = validLayers.any { layer ->
+            val baseFt = layer.heightM?.let { it.toLong() * 1000L / 3048L } ?: 0L
+            baseFt < 5000L || MetarEncoder.metarCloudSuffix(layer.typeLabel).orEmpty().isNotEmpty()
+        }
         if (visM != null && visM >= 10000 && !lowOrConvective && weatherGroups.isEmpty() && !unmappedCurrentWeather && !skyObscured) {
             m.add("CAVOK")
         } else {
