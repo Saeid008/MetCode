@@ -1394,8 +1394,9 @@ class MainActivity : BaseActivity() {
      */
     private fun nhOptions(): List<String> {
         val n = spinnerText(binding.spN)
+        val k = n.toIntOrNull()
         val nums = when {
-            n.toIntOrNull() in 1..8 -> (0..8).map { it.toString() }
+            k != null && k in 1..8 -> (0..8).map { it.toString() }
             n == "TR" -> listOf("0", "1")
             n == "9" || n == "/" -> emptyList()
             else -> listOf("0")
