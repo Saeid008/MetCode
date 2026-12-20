@@ -276,8 +276,13 @@ class CloudEncodingTest {
         assertEquals(listOf("TS", "DS"), MetarWeather.fromSynopWw(98))
         assertEquals(listOf("TS"), MetarWeather.fromSynopWw(95))
         assertEquals(listOf("TS"), MetarWeather.fromSynopWw(97))
-        assertEquals(listOf("TSGS"), MetarWeather.fromSynopWw(96))
-        assertEquals(listOf("+TSGS"), MetarWeather.fromSynopWw(99))
+        assertEquals(listOf("TS"), MetarWeather.fromSynopWw(96))
+        assertEquals(listOf("TS"), MetarWeather.fromSynopWw(99))
+        assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(95)))
+        assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(96)))
+        assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(95, 60)))
+        assertEquals(listOf("TSSN"), MetarWeather.toMetarGroups(listOf(95, 72)))
+        assertEquals(listOf("TSPL"), MetarWeather.toMetarGroups(listOf(96, 79)))
     }
 
     @Test
@@ -327,6 +332,10 @@ class CloudEncodingTest {
     fun thunderstormDescriptorTakesPrecedenceOverShowers() {
         assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(13, 80)))
         assertEquals(listOf("TSSN"), MetarWeather.toMetarGroups(listOf(95, 85)))
+        assertEquals(listOf("MIFG"), MetarWeather.fromSynopWw(11, 3000))
+        assertEquals(listOf("MIFG"), MetarWeather.fromSynopWw(12, 9999))
+        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(11, 500))
+        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(12, 15000))
     }
 
     @Test
