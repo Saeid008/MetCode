@@ -60,6 +60,58 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun metarCloudSelectionOmitsThirdLayerBelowFiveOktas() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "CB3", 900),
+            CloudTypes.CloudLayer("4", "SC4", 1050),
+            CloudTypes.CloudLayer("2", "NS2", 2400)
+        )
+
+        val groups = MetarEncoder.selectCloudLayers(layers).map { layer ->
+            val oktas = CloudTypes.amountToOktas(layer.amount)!!
+            MetarEncoder.cloudHeightGroupMeters(
+                MetarEncoder.cloudAmountCode(oktas),
+                layer.heightM!!,
+                MetarEncoder.metarCloudSuffix(layer.typeLabel)
+            )
+        }
+
+        assertEquals(listOf("FEW030CB", "SCT035"), groups)
+    }
+
+    @Test
+    fun metarCloudSelectionAddsSignificantConvectionNotOtherwiseSelected() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "ST6", 600),
+            CloudTypes.CloudLayer("2", "NS2", 900),
+            CloudTypes.CloudLayer("3", "AC3", 1200),
+            CloudTypes.CloudLayer("4", "SC4", 1500),
+            CloudTypes.CloudLayer("5", "CB3", 1800)
+        )
+
+        val selected = MetarEncoder.selectCloudLayers(layers)
+
+        // First: ST6 (any amount); second: AC3 (>2); third: CB3 (>4).
+        // CB3 is also convective, but must not be duplicated as an additional group.
+        assertEquals(listOf("ST6", "AC3", "CB3"), selected.map { it.typeLabel })
+    }
+
+    @Test
+    fun metarCloudSelectionRetainsCbEvenWhenItDoesNotMeetStandardLayerThresholds() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "ST6", 600),
+            CloudTypes.CloudLayer("3", "SC4", 900),
+            CloudTypes.CloudLayer("2", "CB3", 1200),
+            CloudTypes.CloudLayer("2", "NS2", 1500)
+        )
+
+        assertEquals(
+            listOf("ST6", "SC4", "CB3"),
+            MetarEncoder.selectCloudLayers(layers).map { it.typeLabel }
+        )
+    }
+
+    @Test
     fun hshsTable1677UsesLowerCodeBetweenListedHeights() {
         assertEquals(69, CloudTypes.hshsCode(5700))
         assertEquals("86269", SynopEncoder.groupCloudLayer(6, 2, 5700))
