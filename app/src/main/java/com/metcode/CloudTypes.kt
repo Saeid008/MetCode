@@ -55,35 +55,57 @@ object CloudTypes {
     data class DerivedCloudGroup(val nh: Int, val cl: Int, val cm: Int, val ch: Int)
 
     /**
-     * Derives Nh/CL/CM/CH from the entered layers: Nh is the oktas of the
-     * layer with the greatest amount that has a recognised type; CL/CM/CH
-     * each take the code figure of whichever entered layer falls in that
-     * category (highest amount wins if more than one layer shares a
-     * category). Returns null fields (as '/') when no layer provides that
-     * category. This covers the common 1-2 layer case; unusual combinations
-     * of many layers across the same category may need manual review.
+     * Derives Nh/CL/CM/CH from the entered layers.
+     *
+     * Nh selection follows the app's observing rule:
+     *  - use CL when any low cloud is present; otherwise use CM;
+     *  - CH alone gives Nh=0;
+     *  - for layers in the selected category, add amounts whose bases are
+     *    at the same entered height; when base heights differ, take the
+     *    height-group with the greatest total amount;
+     *  - cap the result at 8 oktas, the maximum SYNOP Nh code.
+     *
+     * Layers with no height are compared individually because their base
+     * level cannot safely be assumed to match another layer.
+     *
+     * CL/CM/CH still report the category code figure with the greatest
+     * individual amount in that category.
      */
     fun derive(layers: List<CloudLayer>): DerivedCloudGroup {
-        var bestNh = 0
-        var bestNhAmount = -1
-        val byCategory = mutableMapOf<CloudCategory, Pair<Int, Int>>() // category -> (codeFigure, amount)
+        val classified = layers.mapNotNull { layer ->
+            val oktas = amountToOktas(layer.amount)?.coerceIn(0, 8) ?: return@mapNotNull null
+            if (oktas <= 0) return@mapNotNull null
+            val info = legend[layer.typeLabel] ?: return@mapNotNull null
+            Triple(layer, oktas, info)
+        }
 
-        for (layer in layers) {
-            val oktas = amountToOktas(layer.amount) ?: continue
-            if (oktas <= 0) continue // a 0-okta layer is no cloud
-            val info = legend[layer.typeLabel] ?: continue
-            if (oktas > bestNhAmount) {
-                bestNhAmount = oktas
-                bestNh = oktas
-            }
+        val byCategory = mutableMapOf<CloudCategory, Pair<Int, Int>>() // category -> (codeFigure, amount)
+        for ((_, oktas, info) in classified) {
             val existing = byCategory[info.category]
             if (existing == null || oktas > existing.second) {
                 byCategory[info.category] = Pair(info.codeFigure, oktas)
             }
         }
 
+        val nhCategory = when {
+            classified.any { it.third.category == CloudCategory.CL } -> CloudCategory.CL
+            classified.any { it.third.category == CloudCategory.CM } -> CloudCategory.CM
+            else -> null // high clouds alone never determine Nh
+        }
+
+        val nhLayers = if (nhCategory == null) emptyList() else classified.filter { it.third.category == nhCategory }
+        val sameHeightTotals = nhLayers
+            .filter { it.first.heightM != null }
+            .groupBy { it.first.heightM!! }
+            .values
+            .map { group -> group.sumOf { it.second }.coerceAtMost(8) }
+        val unknownHeightAmounts = nhLayers
+            .filter { it.first.heightM == null }
+            .map { it.second.coerceAtMost(8) }
+        val nh = (sameHeightTotals + unknownHeightAmounts).maxOrNull() ?: 0
+
         return DerivedCloudGroup(
-            nh = bestNh,
+            nh = nh,
             cl = byCategory[CloudCategory.CL]?.first ?: 0,
             cm = byCategory[CloudCategory.CM]?.first ?: 0,
             ch = byCategory[CloudCategory.CH]?.first ?: 0

@@ -67,4 +67,70 @@ class CloudEncodingTest {
         assertEquals(70, CloudTypes.hshsCode(6000))
         assertEquals("86270", SynopEncoder.groupCloudLayer(6, 2, 6000))
     }
+
+    @Test
+    fun nhSumsLowCloudAmountsAtTheSameBaseHeight() {
+        val result = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("2", "CB3", 900),
+                CloudTypes.CloudLayer("3", "SC4", 900),
+                CloudTypes.CloudLayer("6", "AC3", 3000)
+            )
+        )
+        assertEquals(5, result.nh)
+        assertEquals(3, result.cl)
+        assertEquals(3, result.cm)
+    }
+
+    @Test
+    fun nhUsesTheLargestLowCloudAmountWhenBaseHeightsDiffer() {
+        val result = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("2", "CB3", 900),
+                CloudTypes.CloudLayer("4", "SC4", 1050),
+                CloudTypes.CloudLayer("8", "AC3", 3000)
+            )
+        )
+        assertEquals(4, result.nh)
+    }
+
+    @Test
+    fun nhUsesMediumCloudsOnlyWhenNoLowCloudIsPresent() {
+        val result = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("3", "AC3", 3000),
+                CloudTypes.CloudLayer("6", "CS6", 6000)
+            )
+        )
+        assertEquals(3, result.nh)
+    }
+
+    @Test
+    fun highCloudsAloneGiveZeroNh() {
+        val result = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("6", "CS6", 6000),
+                CloudTypes.CloudLayer("8", "CI3", 9000)
+            )
+        )
+        assertEquals(0, result.nh)
+    }
+
+    @Test
+    fun sameHeightNhSumIsCappedAtEightOktas() {
+        val result = CloudTypes.derive(
+            listOf(
+                CloudTypes.CloudLayer("5", "CB3", 900),
+                CloudTypes.CloudLayer("5", "SC4", 900)
+            )
+        )
+        assertEquals(8, result.nh)
+    }
+
+    @Test
+    fun pastWeatherSlashIsPreservedInSynopGroup7() {
+        assertEquals("700//", SynopEncoder.group7_weather(0, "/", "/"))
+        assertEquals("760/2", SynopEncoder.group7_weather(60, "/", "2"))
+    }
+
 }

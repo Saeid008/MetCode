@@ -1387,12 +1387,15 @@ class MainActivity : BaseActivity() {
     private var nhItems: List<String> = emptyList()
     private var lastAutoNh = ""
 
-    /** Nh choices: 0 up to the total cloud amount N (never 9), then "/". */
+    /**
+     * Nh is independent of total N: when several low-cloud genera share a base
+     * level their amounts can be added, so Nh must be allowed to exceed N.
+     * Keep all valid oktas available in the selector.
+     */
     private fun nhOptions(): List<String> {
         val n = spinnerText(binding.spN)
-        val k = n.toIntOrNull()
         val nums = when {
-            k != null && k in 1..8 -> (0..k).map { it.toString() }
+            n.toIntOrNull() in 1..8 -> (0..8).map { it.toString() }
             n == "TR" -> listOf("0", "1")
             n == "9" || n == "/" -> emptyList()
             else -> listOf("0")
@@ -1525,8 +1528,8 @@ class MainActivity : BaseActivity() {
         if (ix == 1) {
             g.add(SynopEncoder.group7_weather(
                 spinnerText(binding.spWW).toIntOrNull() ?: 0,
-                spinnerText(binding.spW1).toIntOrNull() ?: 0,
-                spinnerText(binding.spW2).toIntOrNull() ?: 0))
+                spinnerText(binding.spW1),
+                spinnerText(binding.spW2)))
         }
         if (validLayers.isNotEmpty()) g.add(cloud8(cloud, validLayers))
 

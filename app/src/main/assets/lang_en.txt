@@ -186,6 +186,7 @@ splash_version = Version %s
 7 | Snow, or rain and snow mixed
 8 | Shower(s)
 9 | Thunderstorm with or without precipitation
+/ | Past weather unavailable or not observed
 
 [ww]
 00 | Observation not made, or cloud information not available

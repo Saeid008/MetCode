@@ -116,8 +116,18 @@ object SynopEncoder {
         return "6%03d%d".format(rrr, trCode)
     }
 
-    /** 7wwW1W2 -- present weather code (00-99) + two past-weather codes (0-9 each). Pass-through values. */
-    fun group7_weather(wwCode: Int, w1Code: Int, w2Code: Int) = "7%02d%d%d".format(wwCode, w1Code, w2Code)
+    /** 7wwW1W2 -- W1/W2 accept 0-9 or "/" when past weather is unavailable. */
+    fun group7_weather(wwCode: Int, w1Code: String, w2Code: String): String {
+        fun pastCode(raw: String): String {
+            val value = raw.trim()
+            return if (value == "/" || (value.length == 1 && value[0] in '0'..'9')) value else "/"
+        }
+        return "7%02d%s%s".format(wwCode.coerceIn(0, 99), pastCode(w1Code), pastCode(w2Code))
+    }
+
+    /** Backward-compatible overload for callers that already hold numeric W1/W2 values. */
+    fun group7_weather(wwCode: Int, w1Code: Int, w2Code: Int) =
+        group7_weather(wwCode, w1Code.toString(), w2Code.toString())
 
     /** 8NhCLCMCH -- cloud group. Pass-through values, each a single digit (or '/'). */
     fun group8_clouds(nh: Int, cl: Int, cm: Int, ch: Int) = "8%d%d%d%d".format(nh, cl, cm, ch)
