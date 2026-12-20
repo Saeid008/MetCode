@@ -95,7 +95,7 @@ class CloudEncodingTest {
         assertEquals(3, result.cl)
         assertEquals(2, result.cm)
         assertEquals(0, result.ch)
-        assertEquals(4, result.nh)
+        assertEquals("84320", SynopEncoder.group8_clouds(4, result.cl, result.cm, result.ch))
     }
 
     @Test
