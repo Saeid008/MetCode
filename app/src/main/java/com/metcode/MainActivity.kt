@@ -647,7 +647,7 @@ class MainActivity : BaseActivity() {
         autoFillBox("mmMaxDd", binding.etMmMaxDd, maxWind?.first?.fields?.optString("dd")?.takeIf { it.isNotBlank() })
     }
 
-    /** "40827 20094 30057 40018 51408=" at 05 UTC (Tmin, max RH, min RH, max wind); "40827 10237=" at 12 UTC (Tmax). */
+    /** Builds one MinMax summary containing Tmax, Tmin, maximum/minimum RH and maximum wind groups. */
     private fun minMxCode(): String {
         if (preserveSavedCodes && editingReportKind == "minmax" && preservedMinMxCode.isNotEmpty()) return preservedMinMxCode
         val wmo = binding.etSynopCode.text.toString().trim().ifEmpty { "/////" }
