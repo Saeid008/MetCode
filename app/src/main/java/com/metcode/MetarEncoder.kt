@@ -124,11 +124,9 @@ object MetarEncoder {
     }
 
     /**
-     * Maps a SYNOP-style cloud type label (e.g. "CB9", "CU1", "AC3") to the
-     * METAR suffix it should carry -- "CB" or "TCU" only; everything else
-     * returns "". Towering cumulus is normally its own selectable type
-     * (commonly labelled "TCU" or "CU,SC8"-style in some lists); adjust the
-     * matching below if your cloud dropdown labels it differently.
+     * Maps the entered SYNOP cloud genus and the observer's separate TCU flag
+     * to the METAR suffix. WMO CL=2 does not distinguish mediocris from
+     * congestus, so CU2 alone must not be encoded as TCU.
      */
     fun metarCloudSuffix(synopCloudTypeLabel: String, toweringCumulus: Boolean = false): String {
         val label = synopCloudTypeLabel.uppercase()
