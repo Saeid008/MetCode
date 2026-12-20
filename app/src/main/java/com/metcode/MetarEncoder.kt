@@ -75,12 +75,15 @@ object MetarEncoder {
             selectedOriginalIndexes += ordinaryLayers.first().index
 
             // Second ordinary group: next higher layer with more than 2 oktas.
-            val second = ordinaryLayers.drop(1).firstOrNull { oktas(it) > 2 }
+            val secondPosition = ordinaryLayers.indices.firstOrNull { position ->
+                position > 0 && oktas(ordinaryLayers[position]) > 2
+            } ?: -1
+            val second = ordinaryLayers.getOrNull(secondPosition)
             if (second != null) selectedOriginalIndexes += second.index
 
             // Third ordinary group: next higher layer with more than 4 oktas.
-            val thirdSearch = if (second != null) {
-                ordinaryLayers.dropWhile { it.index <= second.index }
+            val thirdSearch = if (secondPosition >= 0) {
+                ordinaryLayers.drop(secondPosition + 1)
             } else {
                 ordinaryLayers.drop(1)
             }
