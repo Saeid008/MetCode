@@ -324,6 +324,12 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun thunderstormDescriptorTakesPrecedenceOverShowers() {
+        assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(13, 80)))
+        assertEquals(listOf("TSSN"), MetarWeather.toMetarGroups(listOf(95, 85)))
+    }
+
+    @Test
     fun independentWeatherGroupsAreOrderedAndLimitedToThree() {
         assertEquals(listOf("-RA", "BR", "SQ"), MetarWeather.toMetarGroups(listOf(18, 10, 60)))
         assertEquals(3, MetarWeather.toMetarGroups(listOf(98, 60, 10)).size)
