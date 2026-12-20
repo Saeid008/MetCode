@@ -254,10 +254,30 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun synopCu2DoesNotAutomaticallyBecomeToweringCumulusInMetar() {
+    fun synopCu2NeedsExplicitTcuObservationForMetarSuffix() {
         assertEquals("", MetarEncoder.metarCloudSuffix("CU2"))
+        assertEquals("TCU", MetarEncoder.metarCloudSuffix("CU2", toweringCumulus = true))
         assertEquals("CB", MetarEncoder.metarCloudSuffix("CB3"))
         assertEquals("TCU", MetarEncoder.metarCloudSuffix("TCU"))
+    }
+
+    @Test
+    fun explicitlyObservedTcuIsRetainedAsAnAdditionalMetarCloudLayer() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "CU1", 900),
+            CloudTypes.CloudLayer("1", "CU2", 1200, toweringCumulus = true),
+            CloudTypes.CloudLayer("2", "NS2", 2400)
+        )
+
+        assertEquals(
+            listOf("CU1", "CU2"),
+            MetarEncoder.selectCloudLayers(layers).map { it.typeLabel }
+        )
+        assertEquals("FEW040TCU", MetarEncoder.cloudHeightGroupMeters(
+            "FEW",
+            1200,
+            MetarEncoder.metarCloudSuffix("CU2", toweringCumulus = true)
+        ))
     }
 
     @Test
