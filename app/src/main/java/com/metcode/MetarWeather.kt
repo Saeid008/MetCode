@@ -155,7 +155,7 @@ object MetarWeather {
 
         val groups = if (combined != null) {
             val consumed = precipitation.map { it.original }.toSet() +
-                if (hasThunderstorm && combined.contains("TS")) setOf("TS") else emptySet()
+                (if (hasThunderstorm && combined.contains("TS")) setOf("TS") else emptySet())
             listOf(combined) + mapped.filter { it !in consumed }
         } else {
             mapped
@@ -240,7 +240,7 @@ object MetarWeather {
     private fun groupOrder(group: String): Int {
         if (parsePrecipitation(group)?.types?.isNotEmpty() == true) return 0
         return when (group.removePrefix("-").removePrefix("+")) {
-            "BR", "FG", "BCFG", "MIFG", "PRFG", "FZFG",
+            "BR", "FG", "BCFG", "MIFG", "PRFG", "FZFG", "VCFG",
             "FU", "HZ", "DU", "SA", "VA", "BLDU", "BLSA",
             "BLSN", "DRSN", "DRDU", "DRSA" -> 1
             else -> 2
