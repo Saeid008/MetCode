@@ -50,7 +50,7 @@ object CloudTypes {
         else -> value.toIntOrNull()
     }
 
-    data class CloudLayer(val amount: String, val typeLabel: String, val heightM: Int?)
+    data class CloudLayer(val amount: String, val typeLabel: String, val heightM: Int?, val toweringCumulus: Boolean = false)
 
     data class DerivedCloudGroup(val nh: Int, val cl: Int, val cm: Int, val ch: Int)
 
