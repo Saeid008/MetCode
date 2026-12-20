@@ -28,7 +28,7 @@ object MetarWeather {
             6 -> listOf("DU")
             7 -> listOf("BLDU") // ww=07 does not distinguish dust from sand.
             8 -> listOf("PO")
-            9 -> listOf("DS")   // ww=09 does not distinguish duststorm from sandstorm.
+            9 -> listOf("VCDS") // within sight; SYNOP does not tell whether it is at the aerodrome.
 
             10 -> listOf("BR")
             11 -> listOf("BCFG")
@@ -110,13 +110,15 @@ object MetarWeather {
             // precipitation type cannot be recovered from the SYNOP code.
             93, 94 -> emptyList()
 
-            // Current thunderstorm. For ww=95/97 the rain/snow type is not
-            // specified, so report TS rather than guessing TSRA or TSSN.
+            // Current thunderstorm. For ww=95/97 the precipitation type
+            // (rain and/or snow) is not specified; report TS without inventing
+            // TSRA or TSSN. Intensity cannot be attached to TS alone.
             95 -> listOf("TS")
-            // WMO footnote defines hail here as hail/small hail/snow pellets;
-            // METAR GS (not GR) is the corresponding small-hail group.
+            // WMO's asterisked hail does not give stone diameter. GS is the
+            // conservative default for small hail/snow pellets; observers must
+            // verify the hail size before treating this as an exact match.
             96 -> listOf("TSGS")
-            97 -> listOf("+TS")
+            97 -> listOf("TS")
             // Duststorm/sandstorm is a separate phenomenon group.
             98 -> listOf("TS", "DS")
             99 -> listOf("+TSGS")
@@ -140,5 +142,5 @@ object MetarWeather {
      * CAVOK in those cases.
      */
     fun hasUnmappedCurrentWeather(ww: Int?): Boolean =
-        ww in setOf(14, 15, 16, 76, 78, 93, 94)
+        ww != null && ww in setOf(14, 15, 16, 76, 78, 93, 94)
 }
