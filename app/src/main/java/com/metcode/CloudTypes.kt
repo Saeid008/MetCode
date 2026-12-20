@@ -63,7 +63,7 @@ object CloudTypes {
      *  - for layers in the selected category, add amounts whose bases are
      *    at the same entered height; when base heights differ, take the
      *    height-group with the greatest total amount;
-     *  - cap the result at 8 oktas, the maximum SYNOP Nh code.
+     *  - cap the result at 8 oktas and, when N is supplied, at total cloud amount N.
      *
      * Layers with no height are compared individually because their base
      * level cannot safely be assumed to match another layer.
