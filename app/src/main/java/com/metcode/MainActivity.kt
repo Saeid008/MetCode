@@ -1397,7 +1397,7 @@ class MainActivity : BaseActivity() {
         val k = n.toIntOrNull()
         val nums = when {
             k != null && k in 1..8 -> (0..8).map { it.toString() }
-            n == "TR" -> listOf("0", "1")
+            n == "TR" -> (0..8).map { it.toString() }
             n == "9" || n == "/" -> emptyList()
             else -> listOf("0")
         }
