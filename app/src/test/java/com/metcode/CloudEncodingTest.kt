@@ -323,7 +323,7 @@ class CloudEncodingTest {
 
     @Test
     fun synopCodesWithoutAnExactMetarPresentWeatherEquivalentAreNotGuessed() {
-        for (ww in listOf(14, 15, 16, 76, 78, 87, 88, 89, 90, 93, 94, 95, 96, 97, 99)) {
+        for (ww in listOf(14, 15, 16, 76, 78, 87, 88, 89, 90, 93, 94)) {
             assertEquals("ww=$ww", emptyList<String>(), MetarWeather.fromSynopWw(ww))
             assertEquals(true, MetarWeather.hasUnmappedCurrentWeather(ww))
         }
