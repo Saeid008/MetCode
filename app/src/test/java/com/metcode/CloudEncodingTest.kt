@@ -78,7 +78,7 @@ class CloudEncodingTest {
             )
         )
         assertEquals(5, result.nh)
-        assertEquals(3, result.cl)
+        assertEquals(4, result.cl) // SC4 has the greater individual CL amount.
         assertEquals(3, result.cm)
     }
 
