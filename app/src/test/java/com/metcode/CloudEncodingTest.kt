@@ -311,6 +311,25 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun simultaneousPrecipitationTypesAreCombinedIntoOneMetarGroup() {
+        assertEquals(listOf("-DZRA"), MetarWeather.toMetarGroups(listOf(50, 60)))
+        assertEquals(listOf("-RASN"), MetarWeather.toMetarGroups(listOf(60, 70)))
+        assertEquals(listOf("-SHRASN"), MetarWeather.toMetarGroups(listOf(80, 85)))
+    }
+
+    @Test
+    fun thunderstormIsCombinedWithCompatiblePrecipitation() {
+        assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(13, 60)))
+        assertEquals(listOf("TSGSRA"), MetarWeather.toMetarGroups(listOf(96, 60)))
+    }
+
+    @Test
+    fun independentWeatherGroupsAreOrderedAndLimitedToThree() {
+        assertEquals(listOf("-RA", "FG", "SQ"), MetarWeather.toMetarGroups(listOf(18, 10, 60)))
+        assertEquals(3, MetarWeather.toMetarGroups(listOf(98, 60, 10)).size)
+    }
+
+    @Test
     fun everyWmoPresentWeatherCodeCanBeProcessed() {
         for (ww in 0..99) {
             val groups = MetarWeather.fromSynopWw(ww)
