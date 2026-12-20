@@ -633,10 +633,12 @@ class MainActivity : BaseActivity() {
     /** Calculates all extrema from the same 24-hour window of saved SYNOP reports. */
     private fun autofillMinMx(reports: List<Report>) {
         fun num(r: Report, key: String): Double? = parseNumber(r.fields.optString(key))
-        val temps = reports.mapNotNull { it.dry }
-        val humidities = reports.mapNotNull { num(it, "rh")?.takeIf { value -> value in 0.0..100.0 } }
+        val temps = reports.mapNotNull { it.dry ?: num(it, "etDry") }
+        val humidities = reports.mapNotNull {
+            (num(it, "rh") ?: num(it, "etRH"))?.takeIf { value -> value in 0.0..100.0 }
+        }
         val maxWind = reports.mapNotNull { report ->
-            num(report, "ff")?.let { speed -> report to speed }
+            (num(report, "ff") ?: num(report, "etFf"))?.let { speed -> report to speed }
         }.maxByOrNull { it.second }
 
         autoFillBox("mmMaxRh", binding.etMmMaxRh, humidities.maxOrNull()?.f1())
@@ -644,7 +646,8 @@ class MainActivity : BaseActivity() {
         autoFillBox("mmMinT", binding.etMmMinT, temps.minOrNull()?.f1())
         autoFillBox("mmMaxT", binding.etMmMaxT, temps.maxOrNull()?.f1())
         autoFillBox("mmMaxFf", binding.etMmMaxFf, maxWind?.second?.f1())
-        autoFillBox("mmMaxDd", binding.etMmMaxDd, maxWind?.first?.fields?.optString("dd")?.takeIf { it.isNotBlank() })
+        autoFillBox("mmMaxDd", binding.etMmMaxDd,
+            maxWind?.first?.let { num(it, "dd") ?: num(it, "etDd") }?.let { "%03d".format(Locale.US, it.toInt()) })
     }
 
     /** Builds one MinMax summary containing Tmax, Tmin, maximum/minimum RH and maximum wind groups. */
