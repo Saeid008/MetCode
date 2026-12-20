@@ -646,13 +646,7 @@ class MainActivity : BaseActivity() {
         show(binding.tvMmNone, period == null)
 
         binding.tvMmHour.text = if (period != null) {
-            val reportName = if (period.isMinimum) {
-                Td("mm_min_period", "Minimum observation time", "زمان ثبت کمینه")
-            } else {
-                Td("mm_max_period", "Maximum observation time", "زمان ثبت بیشینه")
-            }
-            Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارشات ذخیره شده.") +
-                "\n$reportName: ${minMaxReportTimeLabel(period.endpoint)} UTC"
+            Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارشات ذخیره شده.")
         } else {
             Td("mm_period", "No temperature observation available", "گزارش دمایی برای محاسبه موجود نیست")
         }
