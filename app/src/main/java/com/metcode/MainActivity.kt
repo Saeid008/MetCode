@@ -1388,16 +1388,15 @@ class MainActivity : BaseActivity() {
     private var lastAutoNh = ""
 
     /**
-     * Nh is independent of total N: when several low-cloud genera share a base
-     * level their amounts can be added, so Nh must be allowed to exceed N.
-     * Keep all valid oktas available in the selector.
+     * Nh is the amount of low (or, when absent, medium) cloud and cannot
+     * exceed total cloud amount N. The selector therefore remains limited to 0..N.
      */
     private fun nhOptions(): List<String> {
         val n = spinnerText(binding.spN)
         val k = n.toIntOrNull()
         val nums = when {
-            k != null && k in 1..8 -> (0..8).map { it.toString() }
-            n == "TR" -> (0..8).map { it.toString() }
+            k != null && k in 1..8 -> (0..k).map { it.toString() }
+            n == "TR" -> listOf("0", "1")
             n == "9" || n == "/" -> emptyList()
             else -> listOf("0")
         }
@@ -1407,12 +1406,12 @@ class MainActivity : BaseActivity() {
     /** CL, CM and CH are filled by the app. Nh follows the layers by itself until you pick another value from its list. */
     private fun updateCloudDerived() {
         val layers = readCloudLayers()
-        val d = CloudTypes.derive(layers)
+        val n = spinnerText(binding.spN)
+        val d = CloudTypes.derive(layers, n)
         val (cm, ch) = cloudDigits(layers, d)
         binding.tvCL.text = d.cl.toString()
         binding.tvCM.text = cm
         binding.tvCH.text = ch
-        val n = spinnerText(binding.spN)
         val auto = if (n == "9" || n == "/") "/" else d.nh.toString()
         val items = nhOptions()
         if (items != nhItems) {
@@ -1495,7 +1494,7 @@ class MainActivity : BaseActivity() {
             val k = CloudTypes.amountToOktas(l.amount)
             k != null && k > 0 && CloudTypes.legend.containsKey(l.typeLabel)
         }
-        val cloud = CloudTypes.derive(layers)
+        val cloud = CloudTypes.derive(layers, n)
 
         currentSynop = buildSynop(day, hour, hr, ir, synopCode, dry, wet, rh, dewPoint, qfe, qff, dd, ff, variable, visM, n, h, ix, validLayers, cloud)
         currentMetar = buildMetar(day, hour, metarCode, dry, dewPoint, qnh, qnhInch, dd, ffExact, gustExact, variable, visM, n, ix, validLayers)
