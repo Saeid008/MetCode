@@ -253,4 +253,69 @@ class CloudEncodingTest {
         assertEquals("760/2", SynopEncoder.group7_weather(60, "/", "2"))
     }
 
+    @Test
+    fun metarCloudBaseHeightsUseThirtyMetreStepsToTenThousandFeet() {
+        assertEquals("FEW030", MetarEncoder.cloudHeightGroupMeters("FEW", 900))
+        assertEquals("SCT035", MetarEncoder.cloudHeightGroupMeters("SCT", 1050))
+        assertEquals("BKN100", MetarEncoder.cloudHeightGroupMeters("BKN", 3000))
+        assertEquals("FEW///", MetarEncoder.cloudHeightGroupMeters("FEW", null))
+    }
+
+    @Test
+    fun metarCloudBaseHeightsAboveTenThousandFeetUseOneThousandFootSteps() {
+        assertEquals("FEW100", MetarEncoder.cloudHeightGroupMeters("FEW", 3300))
+        assertEquals("SCT110", MetarEncoder.cloudHeightGroupMeters("SCT", 3600))
+        // 5 700 m is approximately 18 700 ft, rounded down to 18 000 ft.
+        assertEquals("BKN180", MetarEncoder.cloudHeightGroupMeters("BKN", 5700))
+    }
+
+    @Test
+    fun synopPresentWeatherCodesAreConvertedToMetarGroupsWherePossible() {
+        assertEquals(listOf("TS"), MetarWeather.fromSynopWw(13))
+        assertEquals(listOf("TS"), MetarWeather.fromSynopWw(17))
+        assertEquals(listOf("TS", "DS"), MetarWeather.fromSynopWw(98))
+        assertEquals(listOf("TS"), MetarWeather.fromSynopWw(95))
+        assertEquals(listOf("TS"), MetarWeather.fromSynopWw(97))
+        assertEquals(listOf("TSGS"), MetarWeather.fromSynopWw(96))
+        assertEquals(listOf("+TSGS"), MetarWeather.fromSynopWw(99))
+    }
+
+    @Test
+    fun synopPastHourCodesAreNotReportedAsCurrentMetarWeather() {
+        for (ww in 20..29) {
+            assertEquals("ww=$ww", emptyList<String>(), MetarWeather.fromSynopWw(ww))
+        }
+    }
+
+    @Test
+    fun synopCodesWithoutAnExactMetarPresentWeatherEquivalentAreNotGuessed() {
+        for (ww in listOf(14, 15, 16, 76, 78, 93, 94)) {
+            assertEquals("ww=$ww", emptyList<String>(), MetarWeather.fromSynopWw(ww))
+            assertEquals(true, MetarWeather.hasUnmappedCurrentWeather(ww))
+        }
+        assertEquals(false, MetarWeather.hasUnmappedCurrentWeather(null))
+    }
+
+    @Test
+    fun metarMistFogAndLithometeorVisibilityCriteriaAreApplied() {
+        assertEquals(listOf("BR"), MetarWeather.fromSynopWw(10, 1000))
+        assertEquals(listOf("BR"), MetarWeather.fromSynopWw(10, 5000))
+        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(10, 999))
+        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(10, 5001))
+        assertEquals(listOf("FG"), MetarWeather.fromSynopWw(42, 999))
+        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(42, 1000))
+        assertEquals(listOf("FU"), MetarWeather.fromSynopWw(4, 5000))
+        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(4, 5001))
+        // Blowing dust is not subject to the widespread-lithometeor visibility filter.
+        assertEquals(listOf("BLDU"), MetarWeather.fromSynopWw(7, 10000))
+    }
+
+    @Test
+    fun everyWmoPresentWeatherCodeCanBeProcessed() {
+        for (ww in 0..99) {
+            val groups = MetarWeather.fromSynopWw(ww)
+            assertEquals("ww=$ww has too many METAR groups", true, groups.size <= 3)
+        }
+    }
+
 }
