@@ -563,58 +563,51 @@ class MainActivity : BaseActivity() {
     private fun minMaxTemperature(report: Report): Double? =
         report.dry ?: parseNumber(report.fields.optString("etDry"))
 
-    /** Returns the saved SYNOP reports in the 24 hours ending at the supplied observation. */
-    private fun minMaxWindow(allReports: List<Report>, endpoint: Report): List<Report> {
-        val start = minMaxReportCalendar(endpoint).apply { add(Calendar.HOUR_OF_DAY, -24) }
-        val startKey = minMaxCalendarKey(start)
-        return allReports.filter { it.sortKey >= startKey && it.sortKey <= endpoint.sortKey }
-            .sortedBy { it.sortKey }
-    }
-
     /**
-     * Finds the actual saved SYNOP observations containing the lowest and highest temperatures.
-     * Each extreme gets its own trailing 24-hour window ending at that observation time.
+     * The latest saved SYNOP determines which local reporting window is active:
+     * 00:00–08:59 UTC = minimum report; 09:00–23:59 UTC = maximum report.
+     * The extreme and its supporting observations are calculated only inside that window.
      */
-    private fun minMaxPeriods(): Pair<MinMaxPeriod?, MinMaxPeriod?> {
-        if (selectedStationName.isBlank()) return Pair(null, null)
+    private fun activeMinMaxPeriod(): MinMaxPeriod? {
+        if (selectedStationName.isBlank()) return null
         val allReports = ReportStore.load(this)
             .filter { it.station == selectedStationName && it.kind == "synop" }
             .sortedBy { it.sortKey }
-        if (allReports.isEmpty()) return Pair(null, null)
+        val latest = allReports.lastOrNull() ?: return null
+        val isMinimum = latest.hour < 9
 
-        val temperatureReports = allReports.filter { minMaxTemperature(it) != null }
-        val minReport = temperatureReports.minByOrNull { minMaxTemperature(it)!! }
-        val maxReport = temperatureReports.maxByOrNull { minMaxTemperature(it)!! }
+        val windowStart = minMaxReportCalendar(latest).apply {
+            set(Calendar.HOUR_OF_DAY, if (isMinimum) 0 else 9)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val windowEnd = (windowStart.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_MONTH, 1)
+            if (isMinimum) set(Calendar.HOUR_OF_DAY, 9) else set(Calendar.HOUR_OF_DAY, 0)
+        }
+        val startKey = minMaxCalendarKey(windowStart)
+        val endKey = minMaxCalendarKey(windowEnd)
 
-        val minPeriod = minReport?.let {
-            MinMaxPeriod(it, minMaxWindow(allReports, it), true)
+        val windowReports = allReports.filter {
+            it.sortKey >= startKey && it.sortKey < endKey
         }
-        val maxPeriod = maxReport?.let {
-            MinMaxPeriod(it, minMaxWindow(allReports, it), false)
-        }
-        return Pair(minPeriod, maxPeriod)
-    }
+        val temperatureReports = windowReports.filter { minMaxTemperature(it) != null }
+        val extremeReport = if (isMinimum) {
+            temperatureReports.minByOrNull { minMaxTemperature(it)!! }
+        } else {
+            temperatureReports.maxByOrNull { minMaxTemperature(it)!! }
+        } ?: return null
 
-    /**
-     * Only one report is shown at a time: whichever temperature extreme was observed most recently.
-     * The selected report's own timestamp determines its own 24-hour data window.
-     */
-    private fun activeMinMaxPeriod(): MinMaxPeriod? {
-        val (minimum, maximum) = minMaxPeriods()
-        return when {
-            minimum == null -> maximum
-            maximum == null -> minimum
-            minimum.endpoint.sortKey >= maximum.endpoint.sortKey -> minimum
-            else -> maximum
-        }
+        return MinMaxPeriod(extremeReport, windowReports, isMinimum)
     }
 
     private fun setupMinMx() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
         binding.tvNavMinMx.text = "MinMax"
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
-        binding.tvMmT05.text = Td("mm_t05", "Minimum report: minimum temperature, humidity and maximum wind", "گزارش کمینه: کمینهٔ دما، رطوبت و بیشینهٔ باد")
-        binding.tvMmT12.text = Td("mm_t12", "Maximum report: maximum temperature", "گزارش بیشینه: بیشینهٔ دما")
+        binding.tvMmT05.text = Td("mm_t05", "Minimum report (00–09 UTC): minimum temperature, humidity and maximum wind", "گزارش کمینه (۰۰ تا ۰۹ UTC): کمینهٔ دما، رطوبت و بیشینهٔ باد")
+        binding.tvMmT12.text = Td("mm_t12", "Maximum report (09–24 UTC): maximum temperature", "گزارش بیشینه (۰۹ تا ۲۴ UTC): بیشینهٔ دما")
         binding.tvMmNone.text = Td("mm_none", "No saved SYNOP reports with temperature are available for this station. Save SYNOP reports first.", "برای این ایستگاه گزارش SYNOP ذخیره‌شدهٔ دارای دما وجود ندارد. ابتدا گزارش‌های SYNOP را ذخیره کنید.")
         binding.tvMmL1.text = Td("mm_maxrh", "Max Humidity (%)", "بیشینهٔ رطوبت (%)")
         binding.tvMmL2.text = Td("mm_minrh", "Min Humidity (%)", "کمینهٔ رطوبت (%)")
