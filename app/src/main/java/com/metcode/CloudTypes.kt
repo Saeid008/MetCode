@@ -112,11 +112,23 @@ object CloudTypes {
                     }
                 }
                 CloudCategory.CM -> {
-                    // WMO 2.8.3.2 priority sequence. AC coexisting with
-                    // AS/NS is represented by the combined AC,AS7 choice.
-                    listOf(9, 8, 7, 6, 5, 4, 3, 1, 2)
-                        .firstOrNull { code -> categoryLayers.any { it.third.codeFigure == code } }
-                        ?: 0
+                    // WMO 2.8.3.2: AC coexisting with AS or NS is CM=7,
+                    // even if the individual AC selection was another code.
+                    val hasAltocumulus = categoryLayers.any {
+                        it.first.typeLabel.trim().uppercase().startsWith("AC")
+                    }
+                    val hasAltostratusOrNimbostratus = categoryLayers.any {
+                        val label = it.first.typeLabel.trim().uppercase()
+                        label.startsWith("AS") || label.startsWith("NS")
+                    }
+                    when {
+                        "AC9" in labels -> 9
+                        "AC8" in labels -> 8
+                        hasAltocumulus && hasAltostratusOrNimbostratus -> 7
+                        else -> listOf(7, 6, 5, 4, 3, 1, 2)
+                            .firstOrNull { code -> categoryLayers.any { it.third.codeFigure == code } }
+                            ?: 0
+                    }
                 }
                 CloudCategory.CH -> {
                     // WMO 2.8.3.3 priority sequence.
