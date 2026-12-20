@@ -9,7 +9,7 @@ import java.io.File
 class Report(
     val id: Long, var station: String, var year: Int, var month: Int, var day: Int, var hour: Int,
     var synop: String, var metar: String, var dry: Double?, var qfe: Double?, var fields: JSONObject,
-    var kind: String = "synop"      // "synop" (SYNOP and METAR) or "minmax" (MinMx report)
+    var kind: String = "synop"      // "synop" (SYNOP and METAR) or "minmax" (MinMax summary)
 ) {
     val sortKey: Long get() = ((year * 100L + month) * 100L + day) * 100L + hour
     fun sameTime(o: Report) = kind == o.kind && station == o.station && year == o.year && month == o.month && day == o.day && hour == o.hour
