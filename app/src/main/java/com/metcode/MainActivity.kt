@@ -610,8 +610,8 @@ class MainActivity : BaseActivity() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
         binding.tvNavMinMx.text = "MinMax"
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
-        binding.tvMmT05.text = Td("mm_t05", "Minimum report (00–09 UTC): minimum temperature, humidity and maximum wind", "گزارش کمینه (۰۰ تا ۰۹ UTC): کمینهٔ دما، رطوبت و بیشینهٔ باد")
-        binding.tvMmT12.text = Td("mm_t12", "Maximum report (09–24 UTC): maximum temperature", "گزارش بیشینه (۰۹ تا ۲۴ UTC): بیشینهٔ دما")
+        binding.tvMmT05.text = Td("mm_t05", "Minimum report", "گزارش کمینه")
+        binding.tvMmT12.text = Td("mm_t12", "Maximum report", "گزارش بیشینه")
         binding.tvMmNone.text = Td("mm_none", "No saved SYNOP reports with temperature are available for this station. Save SYNOP reports first.", "برای این ایستگاه گزارش SYNOP ذخیره‌شدهٔ دارای دما وجود ندارد. ابتدا گزارش‌های SYNOP را ذخیره کنید.")
         binding.tvMmL1.text = Td("mm_maxrh", "Max Humidity (%)", "بیشینهٔ رطوبت (%)")
         binding.tvMmL2.text = Td("mm_minrh", "Min Humidity (%)", "کمینهٔ رطوبت (%)")
@@ -647,35 +647,15 @@ class MainActivity : BaseActivity() {
 
         binding.tvMmHour.text = if (period != null) {
             val reportName = if (period.isMinimum) {
-                Td("mm_min_period", "Minimum observation", "زمان ثبت کمینه")
+                Td("mm_min_period", "Minimum observation time", "زمان ثبت کمینه")
             } else {
-                Td("mm_max_period", "Maximum observation", "زمان ثبت بیشینه")
+                Td("mm_max_period", "Maximum observation time", "زمان ثبت بیشینه")
             }
-            val windowLabel = if (period.isMinimum) {
-                Td("mm_min_window", "Minimum report window", "بازهٔ گزارش کمینه")
-            } else {
-                Td("mm_max_window", "Maximum report window", "بازهٔ گزارش بیشینه")
-            }
-            val startHour = if (period.isMinimum) 0 else 9
-            val endHour = if (period.isMinimum) 9 else 0
-            val windowStart = minMaxReportCalendar(period.endpoint).apply { set(Calendar.HOUR_OF_DAY, startHour) }
-            val windowEnd = (windowStart.clone() as Calendar).apply {
-                if (!period.isMinimum) add(Calendar.DAY_OF_MONTH, 1)
-                set(Calendar.HOUR_OF_DAY, endHour)
-            }
-            val windowText = "%04d-%02d-%02d %02d:00 – %04d-%02d-%02d %02d:00 UTC".format(
-                Locale.US,
-                windowStart.get(Calendar.YEAR), windowStart.get(Calendar.MONTH) + 1,
-                windowStart.get(Calendar.DAY_OF_MONTH), startHour,
-                windowEnd.get(Calendar.YEAR), windowEnd.get(Calendar.MONTH) + 1,
-                windowEnd.get(Calendar.DAY_OF_MONTH), endHour
-            )
-            "$reportName: ${minMaxReportTimeLabel(period.endpoint)} UTC\n" +
-                "$windowLabel: $windowText (${period.reports.size})"
+            Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارشات ذخیره شده.") +
+                "\\n$reportName: ${minMaxReportTimeLabel(period.endpoint)} UTC"
         } else {
             Td("mm_period", "No temperature observation available", "گزارش دمایی برای محاسبه موجود نیست")
         }
-
         autofillMinMx(period)
         binding.tvMinMxOut.text = minMxCode()
     }
