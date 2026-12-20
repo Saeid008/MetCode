@@ -254,6 +254,27 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun metarDoesNotEncodeTraceNonConvectiveCloudAsFewButKeepsTraceCb() {
+        val nonConvective = listOf(
+            CloudTypes.CloudLayer("TR", "SC4", 900),
+            CloudTypes.CloudLayer("2", "CU1", 1200)
+        )
+        assertEquals(
+            listOf("CU1"),
+            MetarEncoder.selectCloudLayers(nonConvective).map { it.typeLabel }
+        )
+
+        val convective = listOf(
+            CloudTypes.CloudLayer("TR", "CB3", 900),
+            CloudTypes.CloudLayer("2", "SC4", 1200)
+        )
+        assertEquals(
+            listOf("CB3", "SC4"),
+            MetarEncoder.selectCloudLayers(convective).map { it.typeLabel }
+        )
+    }
+
+    @Test
     fun synopCu2NeedsExplicitTcuObservationForMetarSuffix() {
         assertEquals("", MetarEncoder.metarCloudSuffix("CU2"))
         assertEquals("TCU", MetarEncoder.metarCloudSuffix("CU2", toweringCumulus = true))
