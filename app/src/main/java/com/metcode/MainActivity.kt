@@ -312,6 +312,8 @@ class MainActivity : BaseActivity() {
         fill(binding.spEPrime, Choices.ePrime, "eprime")
         fill(binding.spH, Choices.h)
         fill(binding.spWW, Choices.ww, "ww")
+        fill(binding.spWW2, Choices.ww, "ww")
+        fill(binding.spWW3, Choices.ww, "ww")
         fill(binding.spIW, Choices.iw)
         fill(binding.spIR, Choices.ir)
         fill(binding.spIX, Choices.ix)
@@ -767,7 +769,12 @@ class MainActivity : BaseActivity() {
         // Keep the original keys for compatibility with older saved-report features.
         o.put("vis", binding.etVis.text.toString()).put("visUnit", spinnerText(binding.spVisUnit)).put("vertVis", binding.etVertVis.text.toString())
         o.put("rh", binding.etRH.text.toString()).put("dd", binding.etDd.text.toString()).put("ff", binding.etFf.text.toString())
-        o.put("ix", spinnerText(binding.spIX)).put("ww", spinnerText(binding.spWW)).put("w1", spinnerText(binding.spW1)).put("w2", spinnerText(binding.spW2))
+        o.put("ix", spinnerText(binding.spIX))
+            .put("ww", spinnerText(binding.spWW))
+            .put("ww2", spinnerText(binding.spWW2))
+            .put("ww3", spinnerText(binding.spWW3))
+            .put("w1", spinnerText(binding.spW1))
+            .put("w2", spinnerText(binding.spW2))
         o.put("n", spinnerText(binding.spN)).put("h", spinnerText(binding.spH))
         for (i in 0 until 4) {
             o.put("c${i + 1}v", spinnerText(layerValueSpinners[i]))
@@ -814,8 +821,12 @@ class MainActivity : BaseActivity() {
         binding.etVis.setText(o.optString("vis"))
         setSpinnerValue(binding.spIX, o.optString("ix", "2"))
         applyIxLock()
-        if (binding.spWW.isEnabled) {
-            setSpinnerValue(binding.spWW, o.optString("ww")); setSpinnerValue(binding.spW1, o.optString("w1")); setSpinnerValue(binding.spW2, o.optString("w2"))
+        setSpinnerValue(binding.spWW, o.optString("ww", "00"))
+        setSpinnerValue(binding.spWW2, o.optString("ww2", "00"))
+        setSpinnerValue(binding.spWW3, o.optString("ww3", "00"))
+        if (binding.spW1.isEnabled) {
+            setSpinnerValue(binding.spW1, o.optString("w1"))
+            setSpinnerValue(binding.spW2, o.optString("w2"))
         }
         setSpinnerValue(binding.spN, o.optString("n", "0"))
         onNChanged()
@@ -916,6 +927,8 @@ class MainActivity : BaseActivity() {
         spinner(binding.spVisUnit, "spVisUnit", "visUnit")
         spinner(binding.spIX, "spIX", "ix")
         spinner(binding.spWW, "spWW", "ww")
+        spinner(binding.spWW2, "spWW2", "ww2")
+        spinner(binding.spWW3, "spWW3", "ww3")
         spinner(binding.spW1, "spW1", "w1")
         spinner(binding.spW2, "spW2", "w2")
         spinner(binding.spN, "spN", "n")
@@ -1138,7 +1151,7 @@ class MainActivity : BaseActivity() {
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        for (s in listOf(binding.spH, binding.spE, binding.spEPrime, binding.spA3, binding.spWW, binding.spW1, binding.spW2, binding.spIW, binding.spTotalSnow, binding.spFresh)) s.onItemSelectedListener = l
+        for (s in listOf(binding.spH, binding.spE, binding.spEPrime, binding.spA3, binding.spWW, binding.spWW2, binding.spWW3, binding.spW1, binding.spW2, binding.spIW, binding.spTotalSnow, binding.spFresh)) s.onItemSelectedListener = l
         binding.spIR.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (!isRestoringReport) {
@@ -1339,7 +1352,12 @@ class MainActivity : BaseActivity() {
 
     private fun applyIxLock() {
         val open = spinnerText(binding.spIX) == "1"
-        for (s in listOf(binding.spWW, binding.spW1, binding.spW2)) {
+        // Present-weather selectors also feed METAR, even when SYNOP weather
+        // group 7 is not reported for this station (IX != 1).
+        binding.spWW.isEnabled = true
+        binding.spWW2.isEnabled = true
+        binding.spWW3.isEnabled = true
+        for (s in listOf(binding.spW1, binding.spW2)) {
             s.isEnabled = open
             if (!open) s.setSelection(0)
         }
@@ -1746,14 +1764,20 @@ class MainActivity : BaseActivity() {
         val m = mutableListOf("METAR", metarCode)
         m.add(if (day != null && hour != null) "%02d%02d00Z".format(day, hour) else "//////Z")
         m.add(if ((dd != null || variable) && ff != null) MetarEncoder.windGroup(dd ?: 0, ff, gust, variable) else "/////KT")
-        val wx = if (ix == 1) MetarWeather.fromSynopWw(spinnerText(binding.spWW).toIntOrNull(), visM) else null
+        val selectedWw = listOf(binding.spWW, binding.spWW2, binding.spWW3)
+            .mapNotNull { spinnerText(it).toIntOrNull() }
+        val weatherGroups = selectedWw
+            .flatMap { MetarWeather.fromSynopWw(it, visM) }
+            .distinct()
+            .take(3)
+        val unmappedCurrentWeather = selectedWw.any { MetarWeather.hasUnmappedCurrentWeather(it) }
         val skyObscured = n == "9"
         val lowOrConvective = validLayers.any { (it.heightM ?: 0) < 1500 || MetarEncoder.metarCloudSuffix(it.typeLabel).orEmpty().isNotEmpty() }
-        if (visM != null && visM >= 10000 && !lowOrConvective && wx == null && !skyObscured) {
+        if (visM != null && visM >= 10000 && !lowOrConvective && weatherGroups.isEmpty() && !unmappedCurrentWeather && !skyObscured) {
             m.add("CAVOK")
         } else {
             m.add(if (visM != null) MetarEncoder.visibilityGroup(visM) else "////")
-            if (wx != null) m.add(wx)
+            m.addAll(weatherGroups)
             if (skyObscured) {
                 binding.etVertVis.int()?.let { m.add(MetarEncoder.verticalVisibilityGroup(it)) }
             } else if (validLayers.isEmpty()) {
@@ -1761,7 +1785,7 @@ class MainActivity : BaseActivity() {
             } else {
                 for (l in MetarEncoder.selectCloudLayers(validLayers)) {
                     val oktas = CloudTypes.amountToOktas(l.amount) ?: continue
-                    m.add(MetarEncoder.cloudHeightGroupMeters(MetarEncoder.cloudAmountCode(oktas), l.heightM ?: 0, MetarEncoder.metarCloudSuffix(l.typeLabel)))
+                    m.add(MetarEncoder.cloudHeightGroupMeters(MetarEncoder.cloudAmountCode(oktas), l.heightM, MetarEncoder.metarCloudSuffix(l.typeLabel)))
                 }
             }
         }
