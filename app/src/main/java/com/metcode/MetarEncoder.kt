@@ -130,14 +130,13 @@ object MetarEncoder {
      * (commonly labelled "TCU" or "CU,SC8"-style in some lists); adjust the
      * matching below if your cloud dropdown labels it differently.
      */
-    fun metarCloudSuffix(synopCloudTypeLabel: String): String {
+    fun metarCloudSuffix(synopCloudTypeLabel: String, toweringCumulus: Boolean = false): String {
         val label = synopCloudTypeLabel.uppercase()
         return when {
             label.startsWith("CB") -> "CB"
             // WMO CL=2 includes both Cumulus mediocris and congestus;
-            // the SYNOP genus alone cannot prove that the cloud is TCU.
-            // Keep TCU only for an explicitly identified towering-cumulus label.
-            label.contains("TCU") -> "TCU"
+            // require an explicit observer selection for a TCU suffix.
+            toweringCumulus || label.contains("TCU") -> "TCU"
             else -> ""
         }
     }
