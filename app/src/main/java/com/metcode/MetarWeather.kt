@@ -230,7 +230,7 @@ object MetarWeather {
 
         val types = precipitation.flatMap { it.types }.distinct()
         val allowed = when (descriptor) {
-            "TS", "SH" -> setOf("RA", "SN", "GS", "GR")
+            "TS", "SH" -> setOf("RA", "SN", "PL", "GS", "GR")
             "FZ" -> setOf("DZ", "RA")
             else -> precipitationTypes.toSet()
         }
