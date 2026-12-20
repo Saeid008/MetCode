@@ -325,7 +325,7 @@ class CloudEncodingTest {
 
     @Test
     fun independentWeatherGroupsAreOrderedAndLimitedToThree() {
-        assertEquals(listOf("-RA", "FG", "SQ"), MetarWeather.toMetarGroups(listOf(18, 10, 60)))
+        assertEquals(listOf("-RA", "BR", "SQ"), MetarWeather.toMetarGroups(listOf(18, 10, 60)))
         assertEquals(3, MetarWeather.toMetarGroups(listOf(98, 60, 10)).size)
     }
 
