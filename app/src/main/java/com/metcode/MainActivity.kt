@@ -1766,10 +1766,7 @@ class MainActivity : BaseActivity() {
         m.add(if ((dd != null || variable) && ff != null) MetarEncoder.windGroup(dd ?: 0, ff, gust, variable) else "/////KT")
         val selectedWw = listOf(binding.spWW, binding.spWW2, binding.spWW3)
             .mapNotNull { spinnerText(it).toIntOrNull() }
-        val weatherGroups = selectedWw
-            .flatMap { MetarWeather.fromSynopWw(it, visM) }
-            .distinct()
-            .take(3)
+        val weatherGroups = MetarWeather.toMetarGroups(selectedWw, visM)
         val unmappedCurrentWeather = selectedWw.any { MetarWeather.hasUnmappedCurrentWeather(it) }
         val skyObscured = n == "9"
         val lowOrConvective = validLayers.any { layer ->
