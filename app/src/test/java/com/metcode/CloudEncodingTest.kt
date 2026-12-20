@@ -83,6 +83,28 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun nhNeverExceedsTotalCloudAmountN() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("4", "CB3", 900),
+            CloudTypes.CloudLayer("4", "SC4", 900)
+        )
+
+        // Same-height low-cloud amounts add to 8, but N=5 limits Nh to 5.
+        assertEquals(5, CloudTypes.derive(layers, "5").nh)
+        // The same observation with N=3 must not produce Nh greater than 3.
+        assertEquals(3, CloudTypes.derive(layers, "3").nh)
+    }
+
+    @Test
+    fun traceTotalCloudAmountLimitsNhToOne() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("TR", "CB3", 900),
+            CloudTypes.CloudLayer("TR", "SC4", 900)
+        )
+        assertEquals(1, CloudTypes.derive(layers, "TR").nh)
+    }
+
+    @Test
     fun nhUsesTheLargestLowCloudAmountWhenBaseHeightsDiffer() {
         val result = CloudTypes.derive(
             listOf(
