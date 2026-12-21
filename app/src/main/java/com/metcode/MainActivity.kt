@@ -58,6 +58,10 @@ class MainActivity : BaseActivity() {
     private var isRestoringReport = false
     private var preserveSavedCodes = false
     private var preservedMinMxCode = ""
+    private var editingMinMaxIsMinimum: Boolean? = null
+    private var editingMinMaxWindowStartMillis: Long? = null
+    private var editingMinMaxWindowEndMillis: Long? = null
+    private var minMaxPageWindowKey: String? = null
 
     private var selectedHeight = 0.0
     private var selectedLatDeg = 0.0
@@ -81,6 +85,14 @@ class MainActivity : BaseActivity() {
     private var downloadedUpdateFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
     private val refreshRunnable = Runnable { refreshCodes() }
+    private val minMaxClockRunnable = object : Runnable {
+        override fun run() {
+            if (::binding.isInitialized && binding.pageMinMx.visibility == View.VISIBLE) {
+                updateMinMxPage()
+            }
+            if (::binding.isInitialized) handler.postDelayed(this, 30_000L)
+        }
+    }
 
     private val layerValueSpinners get() = listOf(binding.spCloud1Value, binding.spCloud2Value, binding.spCloud3Value, binding.spCloud4Value)
     private val layerTypeSpinners get() = listOf(binding.spCloud1Type, binding.spCloud2Type, binding.spCloud3Type, binding.spCloud4Type)
@@ -135,6 +147,20 @@ class MainActivity : BaseActivity() {
         restoreStation()
         fillPhoneTime()
         refreshCodes()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) {
+            handler.removeCallbacks(minMaxClockRunnable)
+            if (binding.pageMinMx.visibility == View.VISIBLE) updateMinMxPage()
+            handler.postDelayed(minMaxClockRunnable, 30_000L)
+        }
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(minMaxClockRunnable)
+        super.onPause()
     }
 
     // ------------------------------------------------------------------ helpers
@@ -724,6 +750,18 @@ class MainActivity : BaseActivity() {
 
     /** 0 = Home, 1 = Reports, 2 = Station, 3 = MinMax, 4 = About, 5 = Update, 6 = Night, 7 = Language. */
     private fun showPageId(id: Int) {
+        if (id != 3 && editingReportKind == "minmax") {
+            editingReportId = null
+            editingReportKind = null
+            editingReportYear = null
+            editingReportMonth = null
+            editingSnapshotVersion = 1
+            editingMinMaxIsMinimum = null
+            editingMinMaxWindowStartMillis = null
+            editingMinMaxWindowEndMillis = null
+            preserveSavedCodes = false
+            preservedMinMxCode = ""
+        }
         show(binding.pageHome, id == 0)
         show(binding.pageReports, id == 1)
         show(binding.pageStation, id == 2)
@@ -797,82 +835,119 @@ class MainActivity : BaseActivity() {
     // ------------------------------------------------------------ MinMax report from saved SYNOP observations
 
     private data class MinMaxPeriod(
-        val endpoint: Report,
+        val endpoint: Report?,
         val reports: List<Report>,
-        val isMinimum: Boolean
+        val isMinimum: Boolean,
+        val referenceTime: Calendar,
+        val windowStart: Calendar,
+        val windowEnd: Calendar
     )
-
-    private fun minMaxReportCalendar(report: Report): Calendar =
-        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            set(Calendar.YEAR, report.year)
-            set(Calendar.MONTH, report.month - 1)
-            set(Calendar.DAY_OF_MONTH, report.day)
-            set(Calendar.HOUR_OF_DAY, report.hour)
-        }
 
     private fun minMaxCalendarKey(calendar: Calendar): Long =
         (((calendar.get(Calendar.YEAR) * 100L + calendar.get(Calendar.MONTH) + 1) * 100L +
             calendar.get(Calendar.DAY_OF_MONTH)) * 100L + calendar.get(Calendar.HOUR_OF_DAY))
 
-    private fun minMaxReportTimeLabel(report: Report): String =
-        "%04d-%02d-%02d %02d:00".format(Locale.US, report.year, report.month, report.day, report.hour)
-
     private fun minMaxTemperature(report: Report): Double? =
         report.dry ?: parseNumber(report.fields.optString("etDry"))
 
     /**
-     * The latest saved SYNOP determines the active UTC reporting window:
-     * 11:00–20:59 UTC = maximum report; 21:00–10:59 UTC = minimum report.
-     * The extreme and its supporting observations are calculated only inside
-     * the matching 10-hour window.
+     * Selects the active window from the device's current instant, interpreted in UTC.
+     * The device's display timezone is therefore irrelevant:
+     * maximum = [11:00, 21:00) UTC; minimum = [21:00, 11:00) UTC on the next day.
+     *
+     * When a saved MinMax report is being edited, its stored UTC window is used
+     * instead of changing the report to whichever window is active today.
      */
-    private fun activeMinMaxPeriod(): MinMaxPeriod? {
-        if (selectedStationName.isBlank()) return null
-        val allReports = ReportStore.load(this)
-            .filter { it.station == selectedStationName && it.kind == "synop" }
-            .sortedBy { it.sortKey }
-        val latest = allReports.lastOrNull() ?: return null
-        val window = MinMaxWindowSelector.forObservationHour(latest.hour)
-        val isMinimum = window.isMinimum
-        val reportCalendar = minMaxReportCalendar(latest)
+    private fun activeMinMaxPeriod(): MinMaxPeriod {
+        val utc = TimeZone.getTimeZone("UTC")
+        val nowUtc = Calendar.getInstance(utc)
+        val editingSavedMinMax = editingReportKind == "minmax" && editingReportId != null
 
-        val windowStart = (reportCalendar.clone() as Calendar).apply {
+        val referenceTime = if (editingSavedMinMax) {
+            Calendar.getInstance(utc).apply {
+                clear()
+                set(Calendar.YEAR, editingReportYear ?: nowUtc.get(Calendar.YEAR))
+                set(Calendar.MONTH, (editingReportMonth ?: (nowUtc.get(Calendar.MONTH) + 1)) - 1)
+                set(Calendar.DAY_OF_MONTH, (binding.etDay.int() ?: nowUtc.get(Calendar.DAY_OF_MONTH))
+                    .coerceIn(1, 31))
+                set(Calendar.HOUR_OF_DAY, binding.etHour.int()?.takeIf { it in 0..23 }
+                    ?: nowUtc.get(Calendar.HOUR_OF_DAY))
+            }
+        } else {
+            nowUtc
+        }
+
+        val selectedIsMinimum = if (editingSavedMinMax) {
+            editingMinMaxIsMinimum
+                ?: MinMaxWindowSelector.forUtcHour(referenceTime.get(Calendar.HOUR_OF_DAY)).isMinimum
+        } else {
+            MinMaxWindowSelector.forUtcHour(referenceTime.get(Calendar.HOUR_OF_DAY)).isMinimum
+        }
+
+        val hour = referenceTime.get(Calendar.HOUR_OF_DAY)
+        val window = when {
+            !selectedIsMinimum -> MinMaxWindow(false, 0, 11, 0, 21)
+            hour >= 21 -> MinMaxWindow(true, 0, 21, 1, 11)
+            else -> MinMaxWindow(true, -1, 21, 0, 11)
+        }
+
+        val calculatedStart = (referenceTime.clone() as Calendar).apply {
             add(Calendar.DAY_OF_MONTH, window.startDayOffset)
             set(Calendar.HOUR_OF_DAY, window.startHour)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val windowEnd = (reportCalendar.clone() as Calendar).apply {
+        val calculatedEnd = (referenceTime.clone() as Calendar).apply {
             add(Calendar.DAY_OF_MONTH, window.endDayOffset)
             set(Calendar.HOUR_OF_DAY, window.endHour)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
+
+        val windowStart = if (editingSavedMinMax && editingMinMaxWindowStartMillis != null) {
+            Calendar.getInstance(utc).apply { timeInMillis = editingMinMaxWindowStartMillis!! }
+        } else calculatedStart
+        val windowEnd = if (editingSavedMinMax && editingMinMaxWindowEndMillis != null) {
+            Calendar.getInstance(utc).apply { timeInMillis = editingMinMaxWindowEndMillis!! }
+        } else calculatedEnd
+
+        val allReports = if (selectedStationName.isBlank()) {
+            emptyList()
+        } else {
+            ReportStore.load(this)
+                .filter { it.station == selectedStationName && it.kind == "synop" }
+                .sortedBy { it.sortKey }
+        }
         val startKey = minMaxCalendarKey(windowStart)
         val endKey = minMaxCalendarKey(windowEnd)
-
         val windowReports = allReports.filter {
             it.sortKey >= startKey && it.sortKey < endKey
         }
         val temperatureReports = windowReports.filter { minMaxTemperature(it) != null }
-        val extremeReport = if (isMinimum) {
+        val extremeReport = if (selectedIsMinimum) {
             temperatureReports.minByOrNull { minMaxTemperature(it)!! }
         } else {
             temperatureReports.maxByOrNull { minMaxTemperature(it)!! }
-        } ?: return null
+        }
 
-        return MinMaxPeriod(extremeReport, windowReports, isMinimum)
+        return MinMaxPeriod(
+            endpoint = extremeReport,
+            reports = windowReports,
+            isMinimum = selectedIsMinimum,
+            referenceTime = referenceTime,
+            windowStart = windowStart,
+            windowEnd = windowEnd
+        )
     }
 
     private fun setupMinMx() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
         binding.tvNavMinMx.text = "MinMax"
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
-        binding.tvMmT05.text = Td("mm_t05", "Minimum report (21:00–11:00 UTC, next day)", "گزارش کمینه (۲۱:۰۰ تا ۱۱:۰۰ UTC روز بعد)")
-        binding.tvMmT12.text = Td("mm_t12", "Maximum report (11:00–21:00 UTC)", "گزارش بیشینه (۱۱:۰۰ تا ۲۱:۰۰ UTC)")
+        binding.tvMmT05.text = Td("mm_t05", "Minimum report", "گزارش کمینه")
+        binding.tvMmT12.text = Td("mm_t12", "Maximum report", "گزارش بیشینه")
         binding.tvMmNone.text = Td("mm_none", "No saved SYNOP reports with temperature are available for this station. Save SYNOP reports first.", "برای این ایستگاه گزارش SYNOP ذخیره‌شدهٔ دارای دما وجود ندارد. ابتدا گزارش‌های SYNOP را ذخیره کنید.")
         binding.tvMmL1.text = Td("mm_maxrh", "Max Humidity (%)", "بیشینهٔ رطوبت (%)")
         binding.tvMmL2.text = Td("mm_minrh", "Min Humidity (%)", "کمینهٔ رطوبت (%)")
@@ -898,18 +973,44 @@ class MainActivity : BaseActivity() {
         for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT)) f.addTextChangedListener(w)
     }
 
-    /** Shows only the minimum or maximum report selected from the actual saved observation times. */
+    /** Displays the form for the UTC window that is active on the device right now. */
     private fun updateMinMxPage() {
         val period = activeMinMaxPeriod()
-        val isMinimum = period?.isMinimum == true
-        show(binding.secMm05, isMinimum)
-        show(binding.secMm12, period != null && !isMinimum)
-        show(binding.tvMmNone, period == null)
+        val isMinimum = period.isMinimum
+        val hasTemperature = period.reports.any { minMaxTemperature(it) != null }
 
-        binding.tvMmHour.text = if (period != null) {
-            Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارشات ذخیره شده.")
+        val windowKey = listOf(
+            selectedStationName,
+            minMaxCalendarKey(period.windowStart).toString(),
+            minMaxCalendarKey(period.windowEnd).toString(),
+            if (isMinimum) "min" else "max"
+        ).joinToString("|")
+
+        // Do not carry manually entered values from a previous station or UTC window.
+        if (minMaxPageWindowKey != null &&
+            minMaxPageWindowKey != windowKey &&
+            editingReportKind != "minmax"
+        ) {
+            listOf(
+                binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT,
+                binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT
+            ).forEach { setField(it, "") }
+            autoFilled.clear()
+            preserveSavedCodes = false
+            preservedMinMxCode = ""
+        }
+        minMaxPageWindowKey = windowKey
+
+        // Keep the correct form visible even before the first SYNOP of this window is saved.
+        show(binding.secMm05, isMinimum)
+        show(binding.secMm12, !isMinimum)
+        show(binding.tvMmNone, selectedStationName.isBlank() || !hasTemperature)
+
+        binding.tvMmHour.text = if (hasTemperature) {
+            Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارش‌های ذخیره‌شده.")
         } else {
-            Td("mm_period", "No temperature observation available", "گزارش دمایی برای محاسبه موجود نیست")
+            Td("mm_period", "No saved temperature is available in this UTC window. Enter the value manually or save SYNOP reports first.",
+                "برای این بازهٔ UTC دمای ذخیره‌شده‌ای وجود ندارد؛ مقدار را دستی وارد کنید یا ابتدا گزارش‌های SYNOP را ذخیره کنید.")
         }
         autofillMinMx(period)
         binding.tvMinMxOut.text = minMxCode()
@@ -964,7 +1065,8 @@ class MainActivity : BaseActivity() {
     /** Builds only the code groups belonging to the currently selected Min or Max report. */
     private fun minMxCode(): String {
         if (preserveSavedCodes && editingReportKind == "minmax" && preservedMinMxCode.isNotEmpty()) return preservedMinMxCode
-        val period = activeMinMaxPeriod() ?: return ""
+        if (selectedStationName.isBlank()) return ""
+        val period = activeMinMaxPeriod()
         val wmo = binding.etSynopCode.text.toString().trim().ifEmpty { "/////" }
         fun rh(prefix: String, f: EditText) =
             f.num()?.let { prefix + "%03d".format(Math.round(it).toInt().coerceIn(0, 100)) }
@@ -989,23 +1091,33 @@ class MainActivity : BaseActivity() {
     private fun saveMinMx(quiet: Boolean): Boolean {
         val period = activeMinMaxPeriod()
         val code = minMxCode()
-        val source = period?.endpoint
-        if (selectedStationName.isEmpty() || source == null || code.isEmpty()) {
+        val requiredTemperature = if (period.isMinimum) binding.etMmMinT.num() else binding.etMmMaxT.num()
+        if (selectedStationName.isBlank() || requiredTemperature == null || code.isBlank()) {
             if (!quiet) Toast.makeText(this,
-                Td("report_no", "Select a station and save SYNOP reports containing temperature first", "ایستگاه را انتخاب کنید و ابتدا گزارش‌های SYNOP دارای دما را ذخیره کنید"),
+                Td("mm_save_missing_temperature",
+                    "Select a station and enter the minimum or maximum temperature before saving.",
+                    "برای ذخیرهٔ گزارش، ایستگاه و مقدار دمای کمینه یا بیشینه را مشخص کنید."),
                 Toast.LENGTH_SHORT).show()
             return false
         }
 
-        // Timestamp each Min/Max summary at its own actual source observation time.
+        // Use the current UTC hour for new reports; retain the original UTC timestamp when editing.
+        val source = period.referenceTime
         val sameReportKind = editingReportKind == "minmax"
         val id = if (sameReportKind) editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
         val snapshotVersion = if (sameReportKind) editingSnapshotVersion else 1
-        val fields = snapshotFields().put("_snapshotVersion", snapshotVersion)
+        val fields = snapshotFields()
+            .put("_snapshotVersion", snapshotVersion)
+            .put("_minmaxIsMinimum", period.isMinimum)
+            .put("_minmaxWindowStartMillis", period.windowStart.timeInMillis)
+            .put("_minmaxWindowEndMillis", period.windowEnd.timeInMillis)
         ReportStore.upsert(this, Report(
-            id, selectedStationName, source.year, source.month, source.day,
-            source.hour, code, "", null, null, fields, "minmax"
+            id, selectedStationName,
+            source.get(Calendar.YEAR), source.get(Calendar.MONTH) + 1,
+            source.get(Calendar.DAY_OF_MONTH), source.get(Calendar.HOUR_OF_DAY),
+            code, "", null, null, fields, "minmax"
         ))
+        if (binding.pageReports.visibility == View.VISIBLE) refreshReportList()
         if (!quiet) Toast.makeText(this, Td("report_saved", "Report saved", "گزارش ذخیره شد"), Toast.LENGTH_SHORT).show()
         return true
     }
@@ -1138,6 +1250,16 @@ class MainActivity : BaseActivity() {
         show(binding.tvReportsEmpty, list.isEmpty())
         val dp = resources.displayMetrics.density
         for (r in list.take(200)) {
+            val minMaxLabel = if (r.kind == "minmax") {
+                val isMinimum = if (r.fields.has("_minmaxIsMinimum")) {
+                    r.fields.optBoolean("_minmaxIsMinimum")
+                } else {
+                    r.synop.substringBefore("=").trim().split(Regex("\\s+"))
+                        .getOrNull(1)?.startsWith("2") == true
+                }
+                if (isMinimum) Td("mm_t05", "Minimum report", "گزارش کمینه")
+                else Td("mm_t12", "Maximum report", "گزارش بیشینه")
+            } else ""
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_card)
@@ -1150,7 +1272,10 @@ class MainActivity : BaseActivity() {
                 }
             }
             card.addView(TextView(this).apply {
-                text = "%04d/%02d/%02d   %02d:00 UTC   \u00B7   %s%s".format(r.year, r.month, r.day, r.hour, r.station, if (r.kind == "minmax") "   [MinMax]" else "")
+                val kindSuffix = if (minMaxLabel.isNotEmpty()) "   ·   $minMaxLabel" else ""
+                text = "%04d/%02d/%02d   %02d:00 UTC   ·   %s%s".format(
+                    r.year, r.month, r.day, r.hour, r.station, kindSuffix
+                )
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.primary)); setTypeface(typeface, Typeface.BOLD); textSize = 14f
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
             })
@@ -1285,6 +1410,20 @@ class MainActivity : BaseActivity() {
         editingReportYear = r.year
         editingReportMonth = r.month
         editingSnapshotVersion = r.fields.optInt("_snapshotVersion", 0)
+        editingMinMaxIsMinimum = if (r.kind == "minmax") {
+            if (r.fields.has("_minmaxIsMinimum")) {
+                r.fields.optBoolean("_minmaxIsMinimum")
+            } else {
+                r.synop.substringBefore("=").trim().split(Regex("\\s+"))
+                    .getOrNull(1)?.startsWith("2") == true
+            }
+        } else null
+        editingMinMaxWindowStartMillis = if (r.fields.has("_minmaxWindowStartMillis")) {
+            r.fields.optLong("_minmaxWindowStartMillis")
+        } else null
+        editingMinMaxWindowEndMillis = if (r.fields.has("_minmaxWindowEndMillis")) {
+            r.fields.optLong("_minmaxWindowEndMillis")
+        } else null
         preserveSavedCodes = editingSnapshotVersion == 0
         preservedMinMxCode = if (r.kind == "minmax" && preserveSavedCodes) r.synop else ""
         autoFilled.clear()
@@ -1671,6 +1810,9 @@ class MainActivity : BaseActivity() {
         editingReportYear = null
         editingReportMonth = null
         editingSnapshotVersion = 1
+        editingMinMaxIsMinimum = null
+        editingMinMaxWindowStartMillis = null
+        editingMinMaxWindowEndMillis = null
         preserveSavedCodes = false
         preservedMinMxCode = ""
         val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
