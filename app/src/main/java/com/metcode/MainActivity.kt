@@ -111,6 +111,7 @@ class MainActivity : BaseActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         applyUiText(binding.root)
+        compactStationSummaryCards()
         alignWindIndicatorLabel()
 
         // Match CL, CM and CH values to the Nh spinner's configured input font and size.
@@ -259,6 +260,36 @@ class MainActivity : BaseActivity() {
         }
         if (v is ViewGroup) for (i in 0 until v.childCount) applyUiText(v.getChildAt(i))
     }
+
+
+    /**
+     * Keeps the five station summary cards legible when they share one compact row.
+     * Short labels are used here only; the full labels remain unchanged in Station settings.
+     */
+    private fun compactStationSummaryCards() {
+        val cards = listOf(
+            Triple(R.id.cardWmo, "WMO", "WMO"),
+            Triple(R.id.cardIcao, "ICAO", "ICAO"),
+            Triple(R.id.cardElev, "ارتفاع", "Elev."),
+            Triple(R.id.cardLat, "عرض N", "Lat N"),
+            Triple(R.id.cardLon, "طول E", "Lon E")
+        )
+        cards.forEach { (cardId, faLabel, enLabel) ->
+            val card = findViewById<LinearLayout>(cardId) ?: return@forEach
+            val label = card.getChildAt(0) as? TextView ?: return@forEach
+            val value = card.getChildAt(2) as? TextView ?: return@forEach
+
+            label.text = if (Lang.isFa(this)) faLabel else enLabel
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            label.maxLines = 1
+            label.ellipsize = android.text.TextUtils.TruncateAt.END
+
+            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            value.maxLines = 1
+            value.ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+    }
+
 
     /**
      * The English IW label uses a smaller font. Keep its reserved label area equal
