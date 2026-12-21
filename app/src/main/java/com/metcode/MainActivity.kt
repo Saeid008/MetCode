@@ -270,8 +270,6 @@ class MainActivity : BaseActivity() {
         // Keep the same visual order in English, and mirror it for Persian (WMO at the right).
         findViewById<LinearLayout>(R.id.stationSummaryRow)?.layoutDirection =
             if (Lang.isFa(this)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        alignStationSummaryRowToChip()
-
 
         val cards = listOf(
             Triple(R.id.cardWmo, "WMO", "WMO"),
@@ -841,29 +839,6 @@ class MainActivity : BaseActivity() {
         binding.tvIcao.text = v(binding.etMetarCode)
         binding.tvWmo.text = v(binding.etSynopCode)
         binding.tvStationChip.text = if (selectedStationName.isEmpty()) Td("chip_hint", "Select a station", "انتخاب ایستگاه") else selectedStationName
-        alignStationSummaryRowToChip()
-    }
-
-    /** Places the five station cards directly beneath the station name chip, aligned to its right edge. */
-    private fun alignStationSummaryRowToChip() {
-        val row = findViewById<LinearLayout>(R.id.stationSummaryRow) ?: return
-        binding.chipStation.post {
-            val parentWidth = (row.parent as? View)?.width ?: return@post
-            if (parentWidth <= 0) return@post
-
-            val density = resources.displayMetrics.density
-            val preferredWidth = (260f * density).toInt()
-            val sideMargins = (32f * density).toInt()
-            val availableWidth = (parentWidth - sideMargins).coerceAtLeast((180f * density).toInt())
-            val targetWidth = maxOf(binding.chipStation.width, preferredWidth).coerceAtMost(availableWidth)
-
-            val params = row.layoutParams as? LinearLayout.LayoutParams ?: return@post
-            if (params.width != targetWidth || params.gravity != Gravity.RIGHT) {
-                params.width = targetWidth
-                params.gravity = Gravity.RIGHT
-                row.layoutParams = params
-            }
-        }
     }
 
     /** A red border marks a box the codes cannot be built without; it goes away once the box (or its alternative) is filled. */
