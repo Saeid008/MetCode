@@ -32,6 +32,7 @@ update_downloading = Downloading the update...
 update_progress = %1$d%% • %2$s / %3$s
 update_progress_unknown = Downloaded %s
 update_ready = Download complete. The update is ready to install.
+update_notes = Release notes
 update_install = Install update
 update_allow_install = Allow MetCode to install unknown apps in Android settings, then tap Install update again.
 update_no_repo = The update source is not configured.
