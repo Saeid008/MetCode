@@ -52,9 +52,9 @@ object MetarWeather {
 
             // Blowing/drifting snow: low = DR, high = BL.
             36 -> listOf("DRSN")
-            37 -> listOf("DRSN")
+            37 -> listOf("+DRSN")
             38 -> listOf("BLSN")
-            39 -> listOf("BLSN")
+            39 -> listOf("+BLSN")
 
             40 -> listOf("VCFG")
             41 -> listOf("BCFG")
