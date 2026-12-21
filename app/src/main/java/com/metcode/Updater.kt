@@ -89,8 +89,9 @@ object Updater {
             try {
                 val directory = a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: a.filesDir
                 if (!directory.exists() && !directory.mkdirs()) throw IOException("download directory")
-                file = File(directory, "MetCode-update.apk")
-                if (file.exists()) file.delete()
+                val outputFile = File(directory, "MetCode-update.apk")
+                file = outputFile
+                if (outputFile.exists()) outputFile.delete()
 
                 connection = URL(update.apkUrl).openConnection() as HttpURLConnection
                 connection.connectTimeout = 15000
@@ -105,7 +106,7 @@ object Updater {
                 var downloaded = 0L
                 var lastPercent = -1
                 connection.inputStream.use { input ->
-                    file.outputStream().buffered().use { output ->
+                    outputFile.outputStream().buffered().use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
                             val count = input.read(buffer)
@@ -125,7 +126,7 @@ object Updater {
                 connection.disconnect()
                 connection = null
 
-                if (downloaded <= 0L || !file.exists() || file.length() != downloaded) {
+                if (downloaded <= 0L || !outputFile.exists() || outputFile.length() != downloaded) {
                     throw IOException("incomplete download")
                 }
 
@@ -136,7 +137,7 @@ object Updater {
                 }
 
                 @Suppress("DEPRECATION")
-                val archive = a.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                val archive = a.packageManager.getPackageArchiveInfo(outputFile.absolutePath, 0)
                 if (archive == null || archive.packageName != a.packageName) {
                     throw UpdateException("bad_file")
                 }
@@ -147,7 +148,7 @@ object Updater {
                     throw UpdateException("same_code")
                 }
 
-                val readyFile = file
+                val readyFile = outputFile
                 ui(a) {
                     listener.onDownloadProgress(downloaded, downloaded)
                     listener.onDownloadReady(readyFile)
