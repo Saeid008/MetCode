@@ -1960,8 +1960,11 @@ class MainActivity : BaseActivity() {
         g.add(SynopEncoder.groupTendency(spinnerText(binding.spA3).toIntOrNull(), binding.etPpp3.num()))
         if (ir == 1) g.add(SynopEncoder.groupPrecip(binding.etR6h.precip(), 1)) // SM hours: 6 h amount in section 1
         if (ix == 1) {
+            val selectedSynopWw = listOf(binding.spWW, binding.spWW2, binding.spWW3)
+                .mapNotNull { spinnerText(it).toIntOrNull() }
+            val synopWw = SynopEncoder.selectPresentWeatherCode(selectedSynopWw) ?: 0
             g.add(SynopEncoder.group7_weather(
-                spinnerText(binding.spWW).toIntOrNull() ?: 0,
+                synopWw,
                 spinnerText(binding.spW1),
                 spinnerText(binding.spW2)))
         }
