@@ -23,7 +23,6 @@
 </FrameLayout>
 </LinearLayout>
 </LinearLayout>
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:tag="ww_metar_hint" android:textColor="@color/label_gray" android:textSize="11sp" android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="3dp" android:paddingBottom="5dp" android:lineSpacingExtra="2dp"/>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_margin="3dp">
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:tag="l_w1" android:textColor="@color/label_gray" android:textSize="12sp" android:gravity="center|bottom" android:minLines="2" android:maxLines="2" android:ellipsize="end" android:layout_marginBottom="3dp"/>
