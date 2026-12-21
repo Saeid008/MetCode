@@ -649,13 +649,14 @@ class MainActivity : BaseActivity() {
         return cal
     }
 
-    /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMax report, 4 = About. */
+    /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMax report, 4 = About, 5 = Update. */
     private fun showPageId(id: Int) {
         show(binding.pageHome, id == 0)
         show(binding.pageReports, id == 1)
         show(binding.pageStation, id == 2)
         show(binding.pageMinMx, id == 3)
         show(binding.pageAbout, id == 4)
+        show(binding.pageUpdate, id == 5)
         show(binding.codePanel, id == 0)
         show(binding.codePanelMm, id == 3)
         // These actions belong to the Home editor only, not Reports or Station.
@@ -666,6 +667,7 @@ class MainActivity : BaseActivity() {
         binding.navReports.isSelected = id == 1
         binding.navStation.isSelected = id == 2
         binding.navMinMx.isSelected = id == 3
+        binding.navUpdate.isSelected = id == 5
         binding.navAbout.isSelected = id == 4
         if (id == 1) refreshReportList()
         if (id == 3) updateMinMxPage()
