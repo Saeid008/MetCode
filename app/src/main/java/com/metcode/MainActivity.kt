@@ -1407,7 +1407,11 @@ class MainActivity : BaseActivity() {
                             savedRegion?.let { add(it) }
                             add("%02d%02d00".format(Locale.US, report.day, report.hour))
                         }.joinToString(" ")
-                        val body = report.synop.substringAfter("\n", "")
+                        val body = if (report.synop.startsWith("MMIR43 ")) {
+                            report.synop.substringAfter("\n", "")
+                        } else {
+                            report.synop
+                        }
                         report.synop = "$newHeading\n$body"
                         if (report.fields.has("_minmaxWindowStartMillis")) {
                             report.fields.put("_minmaxWindowStartMillis", report.fields.getLong("_minmaxWindowStartMillis") + delta)
