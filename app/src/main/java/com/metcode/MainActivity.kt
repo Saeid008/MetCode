@@ -822,9 +822,10 @@ class MainActivity : BaseActivity() {
         report.dry ?: parseNumber(report.fields.optString("etDry"))
 
     /**
-     * The latest saved SYNOP determines which local reporting window is active:
-     * 00:00–08:59 UTC = minimum report; 09:00–23:59 UTC = maximum report.
-     * The extreme and its supporting observations are calculated only inside that window.
+     * The latest saved SYNOP determines the active UTC reporting window:
+     * 11:00–20:59 UTC = maximum report; 21:00–10:59 UTC = minimum report.
+     * The extreme and its supporting observations are calculated only inside
+     * the matching 10-hour window.
      */
     private fun activeMinMaxPeriod(): MinMaxPeriod? {
         if (selectedStationName.isBlank()) return null
@@ -832,21 +833,23 @@ class MainActivity : BaseActivity() {
             .filter { it.station == selectedStationName && it.kind == "synop" }
             .sortedBy { it.sortKey }
         val latest = allReports.lastOrNull() ?: return null
-        val isMinimum = latest.hour < 9
+        val window = MinMaxWindowSelector.forObservationHour(latest.hour)
+        val isMinimum = window.isMinimum
+        val reportCalendar = minMaxReportCalendar(latest)
 
-        val windowStart = minMaxReportCalendar(latest).apply {
-            set(Calendar.HOUR_OF_DAY, if (isMinimum) 0 else 9)
+        val windowStart = (reportCalendar.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_MONTH, window.startDayOffset)
+            set(Calendar.HOUR_OF_DAY, window.startHour)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val windowEnd = (windowStart.clone() as Calendar).apply {
-            if (isMinimum) {
-                set(Calendar.HOUR_OF_DAY, 9)
-            } else {
-                add(Calendar.DAY_OF_MONTH, 1)
-                set(Calendar.HOUR_OF_DAY, 0)
-            }
+        val windowEnd = (reportCalendar.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_MONTH, window.endDayOffset)
+            set(Calendar.HOUR_OF_DAY, window.endHour)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
         val startKey = minMaxCalendarKey(windowStart)
         val endKey = minMaxCalendarKey(windowEnd)
@@ -868,8 +871,8 @@ class MainActivity : BaseActivity() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
         binding.tvNavMinMx.text = "MinMax"
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
-        binding.tvMmT05.text = Td("mm_t05", "Minimum report", "گزارش کمینه")
-        binding.tvMmT12.text = Td("mm_t12", "Maximum report", "گزارش بیشینه")
+        binding.tvMmT05.text = Td("mm_t05", "Minimum report (21:00–11:00 UTC, next day)", "گزارش کمینه (۲۱:۰۰ تا ۱۱:۰۰ UTC روز بعد)")
+        binding.tvMmT12.text = Td("mm_t12", "Maximum report (11:00–21:00 UTC)", "گزارش بیشینه (۱۱:۰۰ تا ۲۱:۰۰ UTC)")
         binding.tvMmNone.text = Td("mm_none", "No saved SYNOP reports with temperature are available for this station. Save SYNOP reports first.", "برای این ایستگاه گزارش SYNOP ذخیره‌شدهٔ دارای دما وجود ندارد. ابتدا گزارش‌های SYNOP را ذخیره کنید.")
         binding.tvMmL1.text = Td("mm_maxrh", "Max Humidity (%)", "بیشینهٔ رطوبت (%)")
         binding.tvMmL2.text = Td("mm_minrh", "Min Humidity (%)", "کمینهٔ رطوبت (%)")
