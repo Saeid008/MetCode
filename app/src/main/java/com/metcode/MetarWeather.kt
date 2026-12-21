@@ -245,11 +245,10 @@ object MetarWeather {
         if (types.any { it !in allowed }) return null
         if ("GS" in types && "GR" in types) return null
 
-        val intensity = when {
-            precipitation.any { it.intensity == "+" } -> "+"
-            precipitation.all { it.intensity == "-" } -> "-"
-            else -> ""
-        }
+        // For mixed precipitation, one intensity applies to the total amount.
+        // Keep a sign only when all selected components agree; otherwise the
+        // total intensity cannot be inferred safely from the separate WW codes.
+        val intensity = precipitation.map { it.intensity }.distinct().singleOrNull() ?: ""
         return intensity + descriptor + types.joinToString("")
     }
 
