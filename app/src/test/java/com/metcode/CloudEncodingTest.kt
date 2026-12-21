@@ -248,6 +248,16 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun synopSelectsTheHighestApplicablePresentWeatherCode() {
+        assertEquals(60, SynopEncoder.selectPresentWeatherCode(listOf(21, 60)))
+        assertEquals(60, SynopEncoder.selectPresentWeatherCode(listOf(21, 60, 10)))
+        assertEquals(17, SynopEncoder.selectPresentWeatherCode(listOf(17, 21, 33)))
+        assertEquals(60, SynopEncoder.selectPresentWeatherCode(listOf(17, 33, 60)))
+        assertEquals(29, SynopEncoder.selectPresentWeatherCode(listOf(21, 28, 29)))
+        assertEquals(null, SynopEncoder.selectPresentWeatherCode(emptyList()))
+    }
+
+    @Test
     fun pastWeatherSlashIsPreservedInSynopGroup7() {
         assertEquals("700//", SynopEncoder.group7_weather(0, "/", "/"))
         assertEquals("760/2", SynopEncoder.group7_weather(60, "/", "2"))
@@ -326,6 +336,8 @@ class CloudEncodingTest {
         assertEquals(listOf("TS"), MetarWeather.fromSynopWw(97))
         assertEquals(listOf("TS"), MetarWeather.fromSynopWw(96))
         assertEquals(listOf("TS"), MetarWeather.fromSynopWw(99))
+        assertEquals(listOf("IC"), MetarWeather.fromSynopWw(76))
+        assertEquals(false, MetarWeather.hasUnmappedCurrentWeather(76))
         assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(95)))
         assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(96)))
         assertEquals(emptyList<String>(), MetarWeather.toMetarGroups(listOf(13, 87)))
@@ -344,7 +356,7 @@ class CloudEncodingTest {
 
     @Test
     fun synopCodesWithoutAnExactMetarPresentWeatherEquivalentAreNotGuessed() {
-        for (ww in listOf(14, 15, 16, 76, 78, 87, 88, 89, 90, 93, 94)) {
+        for (ww in listOf(14, 15, 16, 78, 87, 88, 89, 90, 93, 94)) {
             assertEquals("ww=$ww", emptyList<String>(), MetarWeather.fromSynopWw(ww))
             assertEquals(true, MetarWeather.hasUnmappedCurrentWeather(ww))
         }
@@ -373,6 +385,40 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun precipitationDominanceFollowsThePrimaryWeatherSelectionOrder() {
+        // The first selected precipitation form is the observer-designated dominant type.
+        assertEquals(listOf("-SNRA"), MetarWeather.toMetarGroups(listOf(70, 60)))
+        assertEquals(listOf("-RASN"), MetarWeather.toMetarGroups(listOf(60, 70)))
+    }
+
+    @Test
+    fun incompatiblePrecipitationDescriptorsRemainSeparateGroups() {
+        assertEquals(listOf("-FZRA", "-SN"), MetarWeather.toMetarGroups(listOf(66, 70)))
+        assertEquals(listOf("DRSN", "-RA"), MetarWeather.toMetarGroups(listOf(36, 60)))
+    }
+
+    @Test
+    fun intensityIsNotAddedToBlowingOrDriftingSnow() {
+        assertEquals(listOf("DRSN"), MetarWeather.fromSynopWw(37))
+        assertEquals(listOf("BLSN"), MetarWeather.fromSynopWw(39))
+        assertEquals(listOf("+DS"), MetarWeather.fromSynopWw(33))
+        assertEquals(listOf("FZDZ"), MetarWeather.fromSynopWw(57))
+        assertEquals(listOf("FZRA"), MetarWeather.fromSynopWw(67))
+    }
+
+    @Test
+    fun independentMetarPhenomenaUsePrecipitationObscurationOtherOrder() {
+        assertEquals(
+            listOf("-TSRA", "BR", "SQ"),
+            MetarWeather.toMetarGroups(listOf(18, 10, 13, 60))
+        )
+        assertEquals(
+            listOf("-SHRA", "FG", "SQ"),
+            MetarWeather.toMetarGroups(listOf(18, 42, 80), 500)
+        )
+    }
+
+    @Test
     fun thunderstormIsCombinedWithCompatiblePrecipitation() {
         assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(13, 60)))
         assertEquals(listOf("-TSRA"), MetarWeather.toMetarGroups(listOf(96, 60)))
@@ -384,8 +430,9 @@ class CloudEncodingTest {
         assertEquals(listOf("-TSSN"), MetarWeather.toMetarGroups(listOf(95, 85)))
         assertEquals(listOf("MIFG"), MetarWeather.fromSynopWw(11, 3000))
         assertEquals(listOf("MIFG"), MetarWeather.fromSynopWw(12, 9999))
+        assertEquals(listOf("MIFG"), MetarWeather.fromSynopWw(12, 15000))
         assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(11, 500))
-        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(12, 15000))
+        assertEquals(emptyList<String>(), MetarWeather.fromSynopWw(11, null))
     }
 
     @Test
