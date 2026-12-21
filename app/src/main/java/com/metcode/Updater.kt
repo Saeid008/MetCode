@@ -50,8 +50,8 @@ object Updater {
 
     private class UpdateException(val reason: String) : Exception(reason)
 
+    @Suppress("DEPRECATION")
     fun currentVersion(a: Activity): String {
-        @Suppress("DEPRECATION")
         return a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "0"
     }
 
@@ -297,10 +297,9 @@ object Updater {
         }
     }
 
-    private fun codeOf(info: PackageInfo): Long {
-        @Suppress("DEPRECATION")
-        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-    }
+    @Suppress("DEPRECATION")
+    private fun codeOf(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
     /** Numeric comparison makes tags such as v0.2.0 newer than the installed 0.1.0. */
     private fun newer(tag: String, current: String): Boolean {
