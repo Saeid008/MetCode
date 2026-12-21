@@ -359,6 +359,8 @@ class MainActivity : BaseActivity() {
 
         val languageCode = Lang.get(this)
         binding.rgLanguage.check(if (languageCode == "fa") binding.rbLanguageFa.id else binding.rbLanguageEn.id)
+        binding.rbLanguageEn.isSelected = languageCode == "en"
+        binding.rbLanguageFa.isSelected = languageCode == "fa"
         binding.tvLanguageCurrent.text = String.format(
             Locale.US, T("language_current"),
             if (languageCode == "fa") T("language_option_fa") else T("language_option_en")
@@ -369,6 +371,8 @@ class MainActivity : BaseActivity() {
                 binding.rbLanguageFa.id -> "fa"
                 else -> return@setOnCheckedChangeListener
             }
+            binding.rbLanguageEn.isSelected = selectedCode == "en"
+            binding.rbLanguageFa.isSelected = selectedCode == "fa"
             if (selectedCode != Lang.get(this)) {
                 Lang.set(this, selectedCode)
                 restartApp()
