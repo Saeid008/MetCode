@@ -87,10 +87,10 @@ class MainActivity : BaseActivity() {
     private val refreshRunnable = Runnable { refreshCodes() }
     private val minMaxClockRunnable = object : Runnable {
         override fun run() {
-            if (::binding.isInitialized && binding.pageMinMx.visibility == View.VISIBLE) {
+            if (this@MainActivity::binding.isInitialized && binding.pageMinMx.visibility == View.VISIBLE) {
                 updateMinMxPage()
             }
-            if (::binding.isInitialized) handler.postDelayed(this, 30_000L)
+            if (this@MainActivity::binding.isInitialized) handler.postDelayed(this, 30_000L)
         }
     }
 
