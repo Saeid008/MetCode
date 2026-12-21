@@ -18,6 +18,31 @@ To submit suggestions, bug reports, or feature requests, you can use the followi
 Project Repository: https://github.com/Saeid008/MetCode
 Bug Reports & Feature Requests: https://github.com/Saeid008/MetCode/issues/new
 Email: mo.sa.sarabandi@gmail.com
+update_card_title = Application update
+update_installed = Installed version: %s
+update_latest = Latest version: %s
+update_status_idle = Check whether a newer version of MetCode is available.
+update_check = Check for updates
+update_checking = Checking GitHub for the latest release...
+update_up_to_date = You are using the latest version of MetCode.
+update_available = A newer version is available. Download it below.
+update_download = Download update
+update_download_start = Preparing download...
+update_downloading = Downloading the update...
+update_progress = %1$d%% • %2$s / %3$s
+update_progress_unknown = Downloaded %s
+update_ready = Download complete. The update is ready to install.
+update_install = Install update
+update_allow_install = Allow MetCode to install unknown apps in Android settings, then tap Install update again.
+update_no_repo = The update source is not configured.
+update_no_apk = A newer release was found, but it has no APK file.
+update_bad_checksum = Download verification failed. The update was cancelled.
+update_bad_file = The downloaded file is not a valid update for MetCode.
+update_same_code = This APK is not newer than the installed version.
+update_failed = Update failed. Check your internet connection and try again.
+update_install_missing = Download the update before installing it.
+update_opening_installer = Opening the Android installer...
+update_install_failed = Android could not open the installer. Try again.
 hint_station = Type to search for a station
 l_elev = Elevation (m)
 l_lat = Lat N
