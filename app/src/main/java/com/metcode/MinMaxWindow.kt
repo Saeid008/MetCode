@@ -1,5 +1,8 @@
 package com.metcode
 
+import java.util.Calendar
+import java.util.TimeZone
+
 /**
  * UTC observation window used to decide which MinMax report is currently active.
  *
@@ -17,8 +20,9 @@ data class MinMaxWindow(
 )
 
 object MinMaxWindowSelector {
-    fun forObservationHour(hour: Int): MinMaxWindow {
-        require(hour in 0..23) { "UTC observation hour must be between 0 and 23" }
+    /** Selects the window from an hour that has already been read in UTC. */
+    fun forUtcHour(hour: Int): MinMaxWindow {
+        require(hour in 0..23) { "UTC hour must be between 0 and 23" }
 
         return when {
             hour in 11..20 -> MinMaxWindow(
@@ -43,5 +47,13 @@ object MinMaxWindowSelector {
                 endHour = 11
             )
         }
+    }
+
+    /** Converts an absolute device-clock instant to UTC before selecting its window. */
+    fun forUtcInstant(instantMillis: Long): MinMaxWindow {
+        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = instantMillis
+        }
+        return forUtcHour(utc.get(Calendar.HOUR_OF_DAY))
     }
 }
