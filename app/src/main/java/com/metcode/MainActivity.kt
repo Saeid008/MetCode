@@ -65,6 +65,9 @@ class MainActivity : BaseActivity() {
     private var lastAutoMinMaxRegionStation: String? = null
     private var lastAutoMinMaxRegionCode: String? = null
 
+    private val homeDefaultSpinnerSelections = HashMap<Int, Int>()
+    private val homeDefaultCheckStates = HashMap<Int, Boolean>()
+
     private var selectedHeight = 0.0
     private var selectedLatDeg = 0.0
     private var selectedLatMin = 0.0
@@ -146,6 +149,7 @@ class MainActivity : BaseActivity() {
         attachRefreshWatchers(binding.root)
         restoreStation()
         fillPhoneTime()
+        captureHomeFormDefaults()
         refreshCodes()
     }
 
@@ -580,7 +584,7 @@ class MainActivity : BaseActivity() {
             binding.root.getWindowVisibleDisplayFrame(r)
             val screen = binding.root.rootView.height
             val keyboardOpen = screen - r.bottom > screen * 0.15
-            binding.bottomNav.visibility = if (keyboardOpen) View.GONE else View.VISIBLE
+            binding.bottomNav.visibility = if (keyboardOpen) View.INVISIBLE else View.VISIBLE
         }
         binding.spNh.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
@@ -588,7 +592,7 @@ class MainActivity : BaseActivity() {
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        binding.btnRefresh.setOnClickListener { fillPhoneTime() }
+        binding.btnRefresh.setOnClickListener { refreshHomeReport() }
         binding.chipStation.setOnClickListener { showPage(false); binding.actvStation.requestFocus() }
         binding.navHome.setOnClickListener { showPage(true) }
         binding.navStation.setOnClickListener { showPage(false) }
@@ -958,6 +962,7 @@ class MainActivity : BaseActivity() {
         binding.tvMmL6.text = Td("mm_maxt", "Max Temp (°C)", "بیشینهٔ دما (°C)")
         binding.btnMmSave.text = Td("btn_save_report", "Save report", "ذخیره گزارش")
         binding.btnMmCopy.text = Td("mm_copy", "Copy MinMax", "کپی MinMax")
+        binding.btnRefreshMinMx.setOnClickListener { refreshMinMaxReport() }
         binding.btnMmSave.setOnClickListener { saveMinMx(false) }
         binding.btnMmCopy.setOnClickListener { saveMinMx(true); copyText("MinMax", minMxCode()) }
         val w = object : TextWatcher {
@@ -1892,6 +1897,158 @@ class MainActivity : BaseActivity() {
         show(box(binding.etR6h), ir == 1 && sm)
         // Group 7R24R24R24R24 is available only at standard SM/SI synoptic hours.
         show(binding.secRain24Group, h >= 0 && h % 3 == 0 && (ir == 1 || ir == 4))
+    }
+
+    /**
+     * Captures the initial spinner and checkbox values for the Home report form.
+     * These are the defaults a user sees when the app is opened for a new report.
+     */
+    private fun captureHomeFormDefaults() {
+        homeDefaultSpinnerSelections.clear()
+        homeDefaultCheckStates.clear()
+
+        fun capture(view: View) {
+            when (view) {
+                is Spinner -> if (view.id != View.NO_ID) {
+                    homeDefaultSpinnerSelections[view.id] = view.selectedItemPosition
+                }
+                is CheckBox -> if (view.id != View.NO_ID) {
+                    homeDefaultCheckStates[view.id] = view.isChecked
+                }
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) capture(view.getChildAt(i))
+            }
+        }
+
+        capture(binding.pageHome)
+    }
+
+    /**
+     * Refreshes the Home report form.
+     * A new report receives the current rounded UTC hour; an edited report keeps
+     * its stored day/hour and only resets the observation fields. Nothing is saved
+     * until the user explicitly presses Save.
+     */
+    private fun refreshHomeReport() {
+        val isEditing = editingReportId != null && editingReportKind == "synop"
+        val wasUpdating = isUpdating
+        val wasRestoring = isRestoringReport
+
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(binding.root.windowToken, 0)
+        binding.root.clearFocus()
+
+        isUpdating = true
+        isRestoringReport = true
+        try {
+            fun reset(view: View) {
+                when (view) {
+                    is EditText -> if (view.id != binding.etDay.id && view.id != binding.etHour.id) {
+                        view.setText("")
+                    }
+                    is Spinner -> homeDefaultSpinnerSelections[view.id]?.let { position ->
+                        if (view.adapter != null && position in 0 until view.adapter.count) {
+                            view.setSelection(position)
+                        }
+                    }
+                    is CheckBox -> homeDefaultCheckStates[view.id]?.let { view.isChecked = it }
+                }
+                if (view is ViewGroup) {
+                    for (i in 0 until view.childCount) reset(view.getChildAt(i))
+                }
+            }
+
+            reset(binding.pageHome)
+
+            // Only a new report gets a fresh date/time. An edited report keeps both values.
+            if (!isEditing) fillPhoneTime()
+
+            val hour = binding.etHour.int()?.takeIf { it in 0..23 }
+            if (hour != null) {
+                setSpinnerValue(binding.spIR, irForHour(hour).toString())
+                binding.tvReportType.text = typeNameForHour(hour)
+            } else {
+                binding.tvReportType.text = ""
+            }
+
+            visInMeters = spinnerText(binding.spVisUnit) == "m"
+            primaryIsRH = false
+            manualTendency = false
+            onNChanged()
+            applyIxLock()
+            updateCloudDerived()
+            applyHourSections(hour)
+        } finally {
+            isRestoringReport = wasRestoring
+            isUpdating = wasUpdating
+        }
+
+        autoFilled.clear()
+        preserveSavedCodes = false
+        preservedMinMxCode = ""
+        currentSynop = ""
+        currentMetar = ""
+
+        // Re-run the same hour-based history autofill used when the report time is entered.
+        autofillFromHistory()
+        refreshCodes()
+        binding.pageHome.scrollTo(0, 0)
+    }
+
+    /**
+     * Refreshes MinMax values against the currently active UTC window.
+     * When editing a saved MinMax report, its report day/hour and edit identity
+     * remain untouched; only the observation values are reset. Changes remain local
+     * until the user saves the edited report.
+     */
+    private fun refreshMinMaxReport() {
+        val isEditing = editingReportId != null && editingReportKind == "minmax"
+        val savedDay = binding.etMmDay.text.toString()
+        val savedHour = binding.etMmHour.text.toString()
+        val wasUpdating = isUpdating
+        val wasRestoring = isRestoringReport
+
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(binding.root.windowToken, 0)
+        binding.root.clearFocus()
+
+        isUpdating = true
+        isRestoringReport = true
+        try {
+            listOf(
+                binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT,
+                binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT,
+                binding.etMmRegionIcao
+            ).forEach { it.setText("") }
+
+            // Recalculate the province suggestion rather than retaining an earlier manual override.
+            lastAutoMinMaxRegionStation = null
+            lastAutoMinMaxRegionCode = null
+
+            if (isEditing) {
+                binding.etMmDay.setText(savedDay)
+                binding.etMmHour.setText(savedHour)
+            }
+        } finally {
+            isRestoringReport = wasRestoring
+            isUpdating = wasUpdating
+        }
+
+        autoFilled.clear()
+        preserveSavedCodes = false
+        preservedMinMxCode = ""
+        updateMinMxPage()
+
+        // updateMinMxPage derives these from the saved window; keep the exact values shown
+        // when the user opened the report, even if the device clock has since advanced.
+        if (isEditing) {
+            binding.etMmDay.setText(savedDay)
+            binding.etMmHour.setText(savedHour)
+            updateMinMaxRequired(editingMinMaxIsMinimum ?: activeMinMaxPeriod().isMinimum)
+            binding.tvMinMxOut.text = minMxCode()
+        }
+        binding.pageMinMx.scrollTo(0, 0)
     }
 
     private fun fillPhoneTime() {
