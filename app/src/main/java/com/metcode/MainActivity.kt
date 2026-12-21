@@ -267,6 +267,10 @@ class MainActivity : BaseActivity() {
      * Short labels are used here only; the full labels remain unchanged in Station settings.
      */
     private fun compactStationSummaryCards() {
+        // Keep the same visual order in English, and mirror it for Persian (WMO at the right).
+        findViewById<LinearLayout>(R.id.stationSummaryRow)?.layoutDirection =
+            if (Lang.isFa(this)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+
         val cards = listOf(
             Triple(R.id.cardWmo, "WMO", "WMO"),
             Triple(R.id.cardIcao, "ICAO", "ICAO"),
@@ -280,16 +284,15 @@ class MainActivity : BaseActivity() {
             val value = card.getChildAt(2) as? TextView ?: return@forEach
 
             label.text = if (Lang.isFa(this)) faLabel else enLabel
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             label.maxLines = 1
             label.ellipsize = android.text.TextUtils.TruncateAt.END
 
-            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             value.maxLines = 1
             value.ellipsize = android.text.TextUtils.TruncateAt.END
         }
     }
-
 
     /**
      * The English IW label uses a smaller font. Keep its reserved label area equal
