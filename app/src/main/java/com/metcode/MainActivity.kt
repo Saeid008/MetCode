@@ -768,6 +768,9 @@ class MainActivity : BaseActivity() {
             editingMinMaxWindowEndMillis = null
             preserveSavedCodes = false
             preservedMinMxCode = ""
+            minMaxPageWindowKey = null
+            lastAutoMinMaxDay = null
+            lastAutoMinMaxHour = null
         }
         show(binding.pageHome, id == 0)
         show(binding.pageReports, id == 1)
@@ -2093,6 +2096,14 @@ class MainActivity : BaseActivity() {
         autoFilled.clear()
         preserveSavedCodes = false
         preservedMinMxCode = ""
+        if (!isEditing) {
+            // A normal refresh returns the editable date/time to the current automatic values.
+            setField(binding.etMmDay, "")
+            setField(binding.etMmHour, "")
+            lastAutoMinMaxDay = null
+            lastAutoMinMaxHour = null
+            minMaxPageWindowKey = null
+        }
         updateMinMxPage()
 
         // updateMinMxPage derives these from the saved window; keep the exact values shown
