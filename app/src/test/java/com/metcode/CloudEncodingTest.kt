@@ -394,7 +394,7 @@ class CloudEncodingTest {
     @Test
     fun incompatiblePrecipitationDescriptorsRemainSeparateGroups() {
         assertEquals(listOf("-FZRA", "-SN"), MetarWeather.toMetarGroups(listOf(66, 70)))
-        assertEquals(listOf("DRSN", "-RA"), MetarWeather.toMetarGroups(listOf(36, 60)))
+        assertEquals(listOf("-RA", "DRSN"), MetarWeather.toMetarGroups(listOf(36, 60)))
     }
 
     @Test
@@ -412,6 +412,14 @@ class CloudEncodingTest {
     fun mixedPrecipitationUsesIntensityOnlyWhenAllComponentsAgree() {
         assertEquals(listOf("+RASN"), MetarWeather.toMetarGroups(listOf(64, 74)))
         assertEquals(listOf("RASN"), MetarWeather.toMetarGroups(listOf(64, 70)))
+    }
+
+    @Test
+    fun blowingSnowIsOrderedAfterPrecipitationAndBeforeOtherPhenomena() {
+        assertEquals(
+            listOf("-RA", "BLSN", "SQ"),
+            MetarWeather.toMetarGroups(listOf(18, 39, 60))
+        )
     }
 
     @Test
