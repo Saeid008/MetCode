@@ -1,7 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Widget.MetCode.PopupMenu" parent="Widget.AppCompat.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_card</item>
-        <item name="popupMenuStyle">@style/Widget.MetCode.PopupMenu</item>
     </style>
 
     <style name="Theme.MetCal" parent="Theme.MaterialComponents.DayNight.NoActionBar">
@@ -15,5 +14,6 @@
         <item name="android:textColorSecondary">@color/label_gray</item>
         <item name="android:textColorHint">@color/label_gray</item>
         <item name="android:popupBackground">@drawable/bg_card</item>
+        <item name="popupMenuStyle">@style/Widget.MetCode.PopupMenu</item>
     </style>
 </resources>
