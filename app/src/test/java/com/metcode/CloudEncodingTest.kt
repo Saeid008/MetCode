@@ -407,10 +407,16 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun mixedPrecipitationUsesIntensityOnlyWhenAllComponentsAgree() {
+        assertEquals(listOf("+RASN"), MetarWeather.toMetarGroups(listOf(64, 74)))
+        assertEquals(listOf("RASN"), MetarWeather.toMetarGroups(listOf(64, 70)))
+    }
+
+    @Test
     fun independentMetarPhenomenaUsePrecipitationObscurationOtherOrder() {
         assertEquals(
             listOf("-TSRA", "BR", "SQ"),
-            MetarWeather.toMetarGroups(listOf(18, 10, 13, 60))
+            MetarWeather.toMetarGroups(listOf(18, 10, 13, 60), 3000)
         )
         assertEquals(
             listOf("-SHRA", "FG", "SQ"),
@@ -437,7 +443,7 @@ class CloudEncodingTest {
 
     @Test
     fun independentWeatherGroupsAreOrderedAndLimitedToThree() {
-        assertEquals(listOf("-RA", "BR", "SQ"), MetarWeather.toMetarGroups(listOf(18, 10, 60)))
+        assertEquals(listOf("-RA", "BR", "SQ"), MetarWeather.toMetarGroups(listOf(18, 10, 60), 3000))
         assertEquals(3, MetarWeather.toMetarGroups(listOf(98, 60, 10)).size)
     }
 
