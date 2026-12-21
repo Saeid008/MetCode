@@ -969,6 +969,7 @@ class MainActivity : BaseActivity() {
                     preservedMinMxCode = ""
                 }
                 binding.tvMinMxOut.text = minMxCode()
+                updateMinMaxRequired(activeMinMaxPeriod().isMinimum)
             }
         }
         for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT, binding.etMmRegionIcao)) f.addTextChangedListener(w)
@@ -1020,14 +1021,13 @@ class MainActivity : BaseActivity() {
 
         binding.tvMmHour.text = when {
             selectedStationName.isBlank() ->
-                Td("mm_period", "Select a station to begin.", "برای شروع، ابتدا یک ایستگاه انتخاب کنید.")
+                Td("mm_period", "Select a station to begin.", "برای شروع، ابتدا ایستگاه را انتخاب کنید.")
             hasTemperature ->
-                Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارش‌های ذخیره‌شده.")
-            else ->
-                Td("mm_period", "No saved temperature is available in this UTC window. Enter the value manually or save SYNOP reports first.",
-                    "برای این بازهٔ UTC دمای ذخیره‌شده‌ای وجود ندارد؛ مقدار را دستی وارد کنید یا ابتدا گزارش‌های SYNOP را ذخیره کنید.")
+                Td("mm_saved_values", "Values are displayed based on saved reports.", "مقادیر بر اساس گزارش‌های ذخیره‌شده نمایش داده می‌شوند.")
+            else -> ""
         }
         autofillMinMx(period)
+        updateMinMaxRequired(isMinimum)
         binding.tvMinMxOut.text = minMxCode()
     }
 
@@ -1096,6 +1096,21 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    /** Highlights the values required to build a complete MinMax bulletin header and temperature group. */
+    private fun updateMinMaxRequired(isMinimum: Boolean) {
+        fun req(view: View, missing: Boolean) {
+            view.setBackgroundResource(if (missing) R.drawable.bg_field_required else R.drawable.bg_field)
+        }
+        val region = binding.etMmRegionIcao.text.toString().trim().uppercase(Locale.US)
+        req(binding.etMmRegionIcao, !region.matches(Regex("[A-Z0-9]{4}")))
+        req(binding.etMmDay, binding.etMmDay.int()?.let { it in 1..31 } != true)
+        req(binding.etMmHour, binding.etMmHour.int()?.let { it in 0..23 } != true)
+        req(
+            if (isMinimum) binding.etMmMinT else binding.etMmMaxT,
+            (if (isMinimum) binding.etMmMinT else binding.etMmMaxT).num() == null
+        )
+    }
+
     /** Builds only the code groups belonging to the currently selected Min or Max report. */
     private fun minMxCode(): String {
         if (preserveSavedCodes && editingReportKind == "minmax" && preservedMinMxCode.isNotEmpty()) return preservedMinMxCode
@@ -1147,7 +1162,13 @@ class MainActivity : BaseActivity() {
         setField(binding.etMmDay, source.get(Calendar.DAY_OF_MONTH).toString())
         setField(binding.etMmHour, source.get(Calendar.HOUR_OF_DAY).toString())
         val code = minMxCode()
-        if (selectedStationName.isBlank() || requiredTemperature == null || code.isBlank()) {
+        val regionValid = binding.etMmRegionIcao.text.toString().trim()
+            .uppercase(Locale.US).matches(Regex("[A-Z0-9]{4}"))
+        val dateTimeValid = binding.etMmDay.int()?.let { it in 1..31 } == true &&
+            binding.etMmHour.int()?.let { it in 0..23 } == true
+        updateMinMaxRequired(period.isMinimum)
+        if (selectedStationName.isBlank() || !regionValid || !dateTimeValid ||
+            requiredTemperature == null || code.isBlank()) {
             if (!quiet) Toast.makeText(this,
                 Td("mm_save_missing_temperature",
                     "Select a station and enter the minimum or maximum temperature before saving.",
@@ -1339,95 +1360,8 @@ class MainActivity : BaseActivity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
                 setPadding(0, (4 * dp).toInt(), 0, 0)
             })
-            card.addView(TextView(this).apply {
-                text = Td("report_edit_date", "Edit report date", "ویرایش تاریخ گزارش")
-                gravity = Gravity.CENTER
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.primary))
-                textSize = 12f
-                setPadding(0, (6 * dp).toInt(), 0, 0)
-                setOnClickListener { editReportDate(r) }
-            })
             binding.llReports.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt()) })
         }
-    }
-
-    /** Edits the calendar date of a saved report without changing its observation hour. */
-    private fun editReportDate(report: Report) {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 8, 20, 0)
-        }
-        fun dateField(hint: String, value: Int): EditText =
-            EditText(this).apply {
-                this.hint = hint
-                setText(value.toString())
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                gravity = Gravity.CENTER
-                isSingleLine = true
-            }
-        val year = dateField(Td("f_year", "Year", "سال"), report.year)
-        val month = dateField(Td("f_month", "Month", "ماه"), report.month)
-        val day = dateField(Td("f_day", "Day", "روز"), report.day)
-        listOf(year, month, day).forEach { container.addView(it) }
-        AlertDialog.Builder(this)
-            .setTitle(Td("report_edit_date", "Edit report date", "ویرایش تاریخ گزارش"))
-            .setView(container)
-            .setPositiveButton(Td("save", "Save", "ذخیره")) { _, _ ->
-                val y = year.text.toString().toIntOrNull()
-                val m = month.text.toString().toIntOrNull()
-                val d = day.text.toString().toIntOrNull()
-                val updated = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                    isLenient = false
-                    clear()
-                    if (y != null && m != null && d != null) {
-                        set(Calendar.YEAR, y)
-                        set(Calendar.MONTH, m - 1)
-                        set(Calendar.DAY_OF_MONTH, d)
-                        set(Calendar.HOUR_OF_DAY, report.hour)
-                    }
-                }
-                try {
-                    if (y == null || m == null || m !in 1..12 || d == null) throw IllegalArgumentException()
-                    updated.timeInMillis
-                    val old = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                        clear()
-                        set(report.year, report.month - 1, report.day, report.hour, 0, 0)
-                    }
-                    val delta = updated.timeInMillis - old.timeInMillis
-                    report.year = y
-                    report.month = m
-                    report.day = d
-                    if (report.kind == "minmax") {
-                        val savedRegion = report.fields.optString(
-                            "_minmaxRegionIcao",
-                            report.fields.optString("etMmRegionIcao")
-                        ).trim().uppercase(Locale.US).takeIf { it.matches(Regex("[A-Z0-9]{4}")) }
-                        val newHeading = buildList {
-                            add("MMIR43")
-                            savedRegion?.let { add(it) }
-                            add("%02d%02d00".format(Locale.US, report.day, report.hour))
-                        }.joinToString(" ")
-                        val body = if (report.synop.startsWith("MMIR43 ")) {
-                            report.synop.substringAfter("\n", "")
-                        } else {
-                            report.synop
-                        }
-                        report.synop = "$newHeading\n$body"
-                        if (report.fields.has("_minmaxWindowStartMillis")) {
-                            report.fields.put("_minmaxWindowStartMillis", report.fields.getLong("_minmaxWindowStartMillis") + delta)
-                        }
-                        if (report.fields.has("_minmaxWindowEndMillis")) {
-                            report.fields.put("_minmaxWindowEndMillis", report.fields.getLong("_minmaxWindowEndMillis") + delta)
-                        }
-                    }
-                    ReportStore.upsert(this, report)
-                    refreshReportList()
-                } catch (_: Exception) {
-                    Toast.makeText(this, Td("report_invalid_date", "Please enter a valid date.", "لطفاً تاریخ معتبری وارد کنید."), Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton(T("close"), null)
-            .show()
     }
 
     private fun restoreSnapshotTree(view: View, fields: JSONObject) {
