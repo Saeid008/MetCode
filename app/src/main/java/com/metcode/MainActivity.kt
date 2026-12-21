@@ -87,10 +87,8 @@ class MainActivity : BaseActivity() {
     private val refreshRunnable = Runnable { refreshCodes() }
     private val minMaxClockRunnable = object : Runnable {
         override fun run() {
-            if (this@MainActivity::binding.isInitialized && binding.pageMinMx.visibility == View.VISIBLE) {
-                updateMinMxPage()
-            }
-            if (this@MainActivity::binding.isInitialized) handler.postDelayed(this, 30_000L)
+            if (binding.pageMinMx.visibility == View.VISIBLE) updateMinMxPage()
+            handler.postDelayed(this, 30_000L)
         }
     }
 
@@ -151,11 +149,9 @@ class MainActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::binding.isInitialized) {
-            handler.removeCallbacks(minMaxClockRunnable)
-            if (binding.pageMinMx.visibility == View.VISIBLE) updateMinMxPage()
-            handler.postDelayed(minMaxClockRunnable, 30_000L)
-        }
+        handler.removeCallbacks(minMaxClockRunnable)
+        if (binding.pageMinMx.visibility == View.VISIBLE) updateMinMxPage()
+        handler.postDelayed(minMaxClockRunnable, 30_000L)
     }
 
     override fun onPause() {
@@ -877,11 +873,11 @@ class MainActivity : BaseActivity() {
             nowUtc
         }
 
+        val defaultWindow = MinMaxWindowSelector.forUtcInstant(referenceTime.timeInMillis)
         val selectedIsMinimum = if (editingSavedMinMax) {
-            editingMinMaxIsMinimum
-                ?: MinMaxWindowSelector.forUtcHour(referenceTime.get(Calendar.HOUR_OF_DAY)).isMinimum
+            editingMinMaxIsMinimum ?: defaultWindow.isMinimum
         } else {
-            MinMaxWindowSelector.forUtcHour(referenceTime.get(Calendar.HOUR_OF_DAY)).isMinimum
+            defaultWindow.isMinimum
         }
 
         val hour = referenceTime.get(Calendar.HOUR_OF_DAY)
@@ -1004,7 +1000,7 @@ class MainActivity : BaseActivity() {
         // Keep the correct form visible even before the first SYNOP of this window is saved.
         show(binding.secMm05, isMinimum)
         show(binding.secMm12, !isMinimum)
-        show(binding.tvMmNone, selectedStationName.isBlank() || !hasTemperature)
+        show(binding.tvMmNone, selectedStationName.isBlank())
 
         binding.tvMmHour.text = if (hasTemperature) {
             Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارش‌های ذخیره‌شده.")
