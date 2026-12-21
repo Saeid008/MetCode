@@ -398,11 +398,11 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun blowingAndDriftingSnowIntensityFollowsSynopWeatherCodes() {
+    fun blowingAndDriftingSnowAreReportedWithoutMetarIntensityQualifiers() {
         assertEquals(listOf("DRSN"), MetarWeather.fromSynopWw(36))
-        assertEquals(listOf("+DRSN"), MetarWeather.fromSynopWw(37))
+        assertEquals(listOf("DRSN"), MetarWeather.fromSynopWw(37))
         assertEquals(listOf("BLSN"), MetarWeather.fromSynopWw(38))
-        assertEquals(listOf("+BLSN"), MetarWeather.fromSynopWw(39))
+        assertEquals(listOf("BLSN"), MetarWeather.fromSynopWw(39))
         assertEquals(listOf("+DS"), MetarWeather.fromSynopWw(33))
         assertEquals(listOf("FZDZ"), MetarWeather.fromSynopWw(57))
         assertEquals(listOf("FZRA"), MetarWeather.fromSynopWw(67))
