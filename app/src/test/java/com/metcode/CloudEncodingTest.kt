@@ -398,9 +398,11 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun intensityIsNotAddedToBlowingOrDriftingSnow() {
-        assertEquals(listOf("DRSN"), MetarWeather.fromSynopWw(37))
-        assertEquals(listOf("BLSN"), MetarWeather.fromSynopWw(39))
+    fun blowingAndDriftingSnowIntensityFollowsSynopWeatherCodes() {
+        assertEquals(listOf("DRSN"), MetarWeather.fromSynopWw(36))
+        assertEquals(listOf("+DRSN"), MetarWeather.fromSynopWw(37))
+        assertEquals(listOf("BLSN"), MetarWeather.fromSynopWw(38))
+        assertEquals(listOf("+BLSN"), MetarWeather.fromSynopWw(39))
         assertEquals(listOf("+DS"), MetarWeather.fromSynopWw(33))
         assertEquals(listOf("FZDZ"), MetarWeather.fromSynopWw(57))
         assertEquals(listOf("FZRA"), MetarWeather.fromSynopWw(67))
@@ -444,7 +446,7 @@ class CloudEncodingTest {
     @Test
     fun independentWeatherGroupsAreOrderedAndLimitedToThree() {
         assertEquals(listOf("-RA", "BR", "SQ"), MetarWeather.toMetarGroups(listOf(18, 10, 60), 3000))
-        assertEquals(3, MetarWeather.toMetarGroups(listOf(98, 60, 10)).size)
+        assertEquals(3, MetarWeather.toMetarGroups(listOf(98, 60, 10), 3000).size)
     }
 
     @Test
