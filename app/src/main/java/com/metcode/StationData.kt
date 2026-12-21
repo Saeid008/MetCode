@@ -15,6 +15,58 @@ object StationData {
     val latN: List<Double> by lazy { table.map { it[4].toDouble() } }
     val lonE: List<Double> by lazy { table.map { it[5].toDouble() } }
 
+    /**
+     * ICAO identifier of the provincial meteorological centre for each station.
+     * The source station table is grouped by province; each range starts at the
+     * first station listed for that province. Centre identifiers are taken from
+     * the corresponding provincial-centre station row in this same database.
+     */
+    val provinceCenterIcao: List<String> by lazy {
+        val provinceStarts = listOf(
+            "آذر شهر - 18113" to "OITT",              // آذربایجان شرقی – تبریز
+            "ارومیه - 40712" to "OITR",               // آذربایجان غربی – ارومیه
+            "اردبیل - 40708" to "ARAD",               // اردبیل
+            "اردستان - 40799" to "ESEQ",              // اصفهان
+            "اشتهارد - 99377" to "ALKK",              // البرز – کرج
+            "آبدانان - 99488" to "OICI",              // ایلام
+            "برازجان - 99600" to "OIBB",              // بوشهر
+            "آبعلی - 40755" to "OIII",                // تهران
+            "(پل زمانخان ) ایلبگی - 99503" to "OIFS", // چهارمحال و بختیاری – شهرکرد
+            "اسفدن - 19180" to "OIMB",                // خراسان جنوبی – بیرجند
+            "بجستان - 99436" to "OIMM",               // خراسان رضوی – مشهد
+            "اسفراین - 99287" to "OIMN",              // خراسان شمالی – بجنورد
+            "آبادان - 40831" to "OIAW",               // خوزستان
+            "آب بر - 99298" to "ZAZN",                // زنجان
+            "ایوانکی - 99405" to "SESM",              // سمنان
+            "ایرانشهر - 40879" to "OIZH",             // سیستان و بلوچستان
+            "آباده - 40818" to "OISS",                // فارس
+            "آبیک - 99368" to "OIIK",                 // قزوین
+            "سلفچگان - 40887" to "QOQM",              // قم
+            "بانه - 99280" to "OICS",                 // کردستان
+            "ارزوئیه - 99625" to "OIKK",              // کرمان
+            "اسلام آباد غرب - 40779" to "OICC",       // کرمانشاه
+            "امام زاده جعفر - 99565" to "OISY",        // کهگیلویه و بویراحمد
+            "اینچه برون - 99271" to "OING",            // گلستان
+            "آستارا - 40709" to "OIGG",               // گیلان
+            "ازنا - 99445" to "OICK",                 // لرستان
+            "آلاشت - 99361" to "MASA",                // مازندران
+            "آشتیان - 99410" to "MAAA",               // مرکزی
+            "بستک - 99666" to "OIKB",                 // هرمزگان
+            "اسدآباد - 99422" to "OIHH",              // همدان
+            "بافق - 40820" to "OIYY"                  // یزد
+        )
+        val startIndices = provinceStarts.map { (firstStation, _) ->
+            table.indexOfFirst { it[0] == firstStation }
+        }
+        require(startIndices.all { it >= 0 } && startIndices == startIndices.sorted()) {
+            "Province ranges do not match the station database."
+        }
+        table.indices.map { stationIndex ->
+            val provinceIndex = startIndices.indexOfLast { it <= stationIndex }
+            provinceStarts.getOrNull(provinceIndex)?.second.orEmpty()
+        }
+    }
+
     private const val RAW = """
 آذر شهر - 18113|18113|AZTZ|1387|37.75|45.983
 اهر - 40704|40704|AZTA|1391|38.433|47.067
