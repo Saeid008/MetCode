@@ -118,7 +118,6 @@ g_ww = Group 7wwW1W2 (Present weather / Past weather)
 l_ww = Present Weather 1 (WW)
 l_ww2 = Present Weather 2 (WW)
 l_ww3 = Present Weather 3 (WW)
-ww_metar_hint = Only the first WW code is used in SYNOP; all three are considered for METAR. Codes 20–29 refer to the preceding hour. Some codes need extra detail (e.g. precipitation type or hail size); the app does not guess when no exact METAR equivalent is available.
 l_w1 = Past Weather 1 (W1)
 l_w2 = Past Weather 2 (W2)
 g_snow = Group 3ESnTgTg (E & Tg) 4Esss (E' & Snow Depth) 9SPSPSPSP (Height of Fresh Snow) 5EEEiE (Evaporation)
