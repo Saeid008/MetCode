@@ -975,6 +975,20 @@ class MainActivity : BaseActivity() {
         for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT, binding.etMmRegionIcao)) f.addTextChangedListener(w)
     }
 
+    /**
+     * Keeps the shared UTC date and provincial-centre fields inside the active MinMax card.
+     * The same views move between the two card content containers, preserving their values
+     * and the listeners already attached to the fields.
+     */
+    private fun moveMinMaxHeaderFields(isMinimum: Boolean) {
+        val target = if (isMinimum) binding.secMm05Body else binding.secMm12Body
+        val fields = binding.mmHeaderFields
+        if (fields.parent !== target) {
+            (fields.parent as? ViewGroup)?.removeView(fields)
+            target.addView(fields, 0)
+        }
+    }
+
     /** Displays the form for the UTC window that is active on the device right now. */
     private fun updateMinMxPage() {
         val period = activeMinMaxPeriod()
@@ -1007,6 +1021,7 @@ class MainActivity : BaseActivity() {
         // Keep the correct form visible even before the first SYNOP of this window is saved.
         show(binding.secMm05, isMinimum)
         show(binding.secMm12, !isMinimum)
+        moveMinMaxHeaderFields(isMinimum)
         show(binding.tvMmNone, selectedStationName.isBlank())
 
         val reportUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
