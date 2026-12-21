@@ -116,6 +116,34 @@ object SynopEncoder {
         return "6%03d%d".format(rrr, trCode)
     }
 
+    /**
+     * Selects the single ww value for manned-station SYNOP when several
+     * present-weather phenomena have been entered.
+     *
+     * WMO-No. 306, FM 12, 12.2.6.4.1: use the highest applicable code figure;
+     * ww=17 takes precedence over codes 20–49. Regulation 12.2.6.4.9 also
+     * prohibits codes 20–29 while precipitation is occurring at observation.
+     */
+    fun selectPresentWeatherCode(codes: List<Int>): Int? {
+        val valid = codes.filter { it in 0..99 }.distinct()
+        if (valid.isEmpty()) return null
+
+        val precipitationAtObservation = valid.any { code ->
+            code in 50..90 || code in 91..97 || code == 99
+        }
+        val timeApplicable = if (precipitationAtObservation) {
+            valid.filterNot { it in 20..29 }
+        } else {
+            valid
+        }
+        val thunderstormPrecedence = if (17 in timeApplicable) {
+            timeApplicable.filterNot { it in 20..49 }
+        } else {
+            timeApplicable
+        }
+        return thunderstormPrecedence.maxOrNull()
+    }
+
     /** 7wwW1W2 -- W1/W2 accept 0-9 or "/" when past weather is unavailable. */
     fun group7_weather(wwCode: Int, w1Code: String, w2Code: String): String {
         fun pastCode(raw: String): String {
