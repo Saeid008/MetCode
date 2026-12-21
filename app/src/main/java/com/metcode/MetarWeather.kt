@@ -253,8 +253,12 @@ object MetarWeather {
     }
 
     private fun groupOrder(group: String): Int {
+        val code = group.removePrefix("-").removePrefix("+")
+        // Blowing/drifting snow is reported as its own obscuration group,
+        // after precipitation and before other phenomena (e.g. SQ).
+        if (code == "BLSN" || code == "DRSN") return 1
         if (parsePrecipitation(group)?.types?.isNotEmpty() == true) return 0
-        return when (group.removePrefix("-").removePrefix("+")) {
+        return when (code) {
             "BR", "FG", "BCFG", "MIFG", "PRFG", "FZFG", "VCFG",
             "FU", "HZ", "DU", "SA", "VA", "BLDU", "BLSA",
             "DRDU", "DRSA" -> 1
