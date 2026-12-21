@@ -266,8 +266,14 @@ class MainActivity : BaseActivity() {
             popup.menu.add(0, 2, 6, T("menu_about"))
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    1 -> showLanguageDialog(); 2 -> showPageId(4); 3 -> showPageId(5)
-                    4 -> showPageId(2); 5 -> showPageId(0); 6 -> showPageId(1); 8 -> showPageId(3); 7 -> showNightDialog()
+                    1 -> showPageId(7)
+                    2 -> showPageId(4)
+                    3 -> showPageId(5)
+                    4 -> showPageId(2)
+                    5 -> showPageId(0)
+                    6 -> showPageId(1)
+                    7 -> showPageId(6)
+                    8 -> showPageId(3)
                 }
                 true
             }
@@ -279,33 +285,95 @@ class MainActivity : BaseActivity() {
         binding.btnMenuMinMx.setOnClickListener { open(it) }
         binding.btnMenuAbout.setOnClickListener { open(it) }
         binding.btnMenuUpdate.setOnClickListener { open(it) }
+        binding.btnMenuNight.setOnClickListener { open(it) }
+        binding.btnMenuLanguage.setOnClickListener { open(it) }
     }
 
-    private fun showNightDialog() {
-        val modes = arrayOf("off", "on", "system")
-        val labels = arrayOf(Td("night_off", "Off", "خاموش"), Td("night_on", "On", "روشن"), Td("night_system", "Use device settings", "استفاده از تنظیمات دستگاه"))
-        AlertDialog.Builder(this)
-            .setTitle(Td("menu_dark", "Dark mode", "حالت شب"))
-            .setSingleChoiceItems(labels, modes.indexOf(Appearance.get(this)).coerceAtLeast(0)) { d, which ->
-                d.dismiss()
-                Appearance.set(this, modes[which])
+    private fun updateNightModePage(mode: String) {
+        val selectedId = when (mode) {
+            "off" -> binding.rbNightOff.id
+            "on" -> binding.rbNightOn.id
+            else -> binding.rbNightSystem.id
+        }
+        listOf(binding.rbNightOff, binding.rbNightOn, binding.rbNightSystem).forEach {
+            it.isSelected = it.id == selectedId
+        }
+        val label = when (mode) {
+            "off" -> T("night_option_off")
+            "on" -> T("night_option_on")
+            else -> T("night_option_system")
+        }
+        binding.tvNightCurrent.text = String.format(Locale.US, T("night_current"), label)
+        binding.tvNightDescription.text = when (mode) {
+            "off" -> T("night_desc_off")
+            "on" -> T("night_desc_on")
+            else -> T("night_desc_system")
+        }
+    }
+
+    private fun setupPreferencePages() {
+        binding.tvNightTitle.text = T("app_name")
+        binding.tvNightCardTitle.text = T("night_card_title")
+        binding.tvNightIntro.text = T("night_intro")
+        binding.rbNightOff.text = T("night_option_off")
+        binding.rbNightOn.text = T("night_option_on")
+        binding.rbNightSystem.text = T("night_option_system")
+
+        binding.tvLanguageTitle.text = T("app_name")
+        binding.tvLanguageCardTitle.text = T("language_card_title")
+        binding.tvLanguageIntro.text = T("language_intro")
+        binding.rbLanguageEn.text = T("language_option_en")
+        binding.rbLanguageFa.text = T("language_option_fa")
+        binding.tvLanguageNote.text = T("language_note")
+
+        listOf(
+            binding.tvNightIntro, binding.tvNightCurrent, binding.tvNightDescription,
+            binding.rbNightOff, binding.rbNightOn, binding.rbNightSystem,
+            binding.tvLanguageIntro, binding.tvLanguageCurrent, binding.tvLanguageNote,
+            binding.rbLanguageEn, binding.rbLanguageFa
+        ).forEach { Style.font(this, it) }
+
+        val nightMode = Appearance.get(this)
+        binding.rgNightModes.check(
+            when (nightMode) {
+                "off" -> binding.rbNightOff.id
+                "on" -> binding.rbNightOn.id
+                else -> binding.rbNightSystem.id
+            }
+        )
+        updateNightModePage(nightMode)
+        binding.rgNightModes.setOnCheckedChangeListener { _, checkedId ->
+            val selectedMode = when (checkedId) {
+                binding.rbNightOff.id -> "off"
+                binding.rbNightOn.id -> "on"
+                binding.rbNightSystem.id -> "system"
+                else -> return@setOnCheckedChangeListener
+            }
+            if (selectedMode != Appearance.get(this)) {
+                Appearance.set(this, selectedMode)
                 Appearance.apply(this)
+            } else {
+                updateNightModePage(selectedMode)
             }
-            .setNegativeButton(T("close"), null)
-            .show()
-    }
+        }
 
-    private fun showLanguageDialog() {
-        val labels = arrayOf("English", "\u0641\u0627\u0631\u0633\u06CC")
-        AlertDialog.Builder(this)
-            .setTitle(T("menu_language"))
-            .setSingleChoiceItems(labels, if (Lang.isFa(this)) 1 else 0) { d, which ->
-                d.dismiss()
-                val code = if (which == 1) "fa" else "en"
-                if (code != Lang.get(this)) { Lang.set(this, code); restartApp() }
+        val languageCode = Lang.get(this)
+        binding.rgLanguage.check(if (languageCode == "fa") binding.rbLanguageFa.id else binding.rbLanguageEn.id)
+        binding.tvLanguageCurrent.text = String.format(
+            Locale.US, T("language_current"),
+            if (languageCode == "fa") T("language_option_fa") else T("language_option_en")
+        )
+        binding.rgLanguage.setOnCheckedChangeListener { _, checkedId ->
+            val selectedCode = when (checkedId) {
+                binding.rbLanguageEn.id -> "en"
+                binding.rbLanguageFa.id -> "fa"
+                else -> return@setOnCheckedChangeListener
             }
-            .setNegativeButton(T("close"), null)
-            .show()
+            if (selectedCode != Lang.get(this)) {
+                Lang.set(this, selectedCode)
+                restartApp()
+            }
+        }
     }
 
     private fun checkForUpdates() {
@@ -554,6 +622,7 @@ class MainActivity : BaseActivity() {
         binding.btnCheckUpdate.text = Td("update_check", "Check for updates", "بررسی به‌روزرسانی برنامه")
         binding.btnDownloadUpdate.text = Td("update_download", "Download update", "دانلود به‌روزرسانی")
         binding.btnInstallUpdate.text = Td("update_install", "Install update", "نصب به‌روزرسانی")
+        setupPreferencePages()
         binding.btnCheckUpdate.setOnClickListener { checkForUpdates() }
         binding.btnDownloadUpdate.setOnClickListener {
             val update = pendingUpdate
@@ -649,7 +718,7 @@ class MainActivity : BaseActivity() {
         return cal
     }
 
-    /** 0 = Home, 1 = Saved reports, 2 = Station settings, 3 = MinMax report, 4 = About, 5 = Update. */
+    /** 0 = Home, 1 = Reports, 2 = Station, 3 = MinMax, 4 = About, 5 = Update, 6 = Night, 7 = Language. */
     private fun showPageId(id: Int) {
         show(binding.pageHome, id == 0)
         show(binding.pageReports, id == 1)
@@ -657,6 +726,8 @@ class MainActivity : BaseActivity() {
         show(binding.pageMinMx, id == 3)
         show(binding.pageAbout, id == 4)
         show(binding.pageUpdate, id == 5)
+        show(binding.pageNight, id == 6)
+        show(binding.pageLanguage, id == 7)
         show(binding.codePanel, id == 0)
         show(binding.codePanelMm, id == 3)
         // These actions belong to the Home editor only, not Reports or Station.
