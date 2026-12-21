@@ -7,87 +7,223 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * "Update App": finds the newest GitHub Release (assets/app_config.txt: update_repo), shows its notes, and after the
- * user confirms downloads the .apk, checks it, and opens the installer.
- *
- * Checks before installing:
- *  - if the release has a file ending in .sha256 (for example MetCode.apk.sha256), the download must match it;
- *  - the file must be this app (same package name) and have a higher versionCode than the installed one.
- *
- * When the GitHub API refuses (rate limit), the newest tag is read from the releases/latest web link and the file
- * is expected to be named MetCode.apk (falling back to app-release.apk for older releases).
+ * GitHub Releases updater. The UI owns all text and state; this class reports
+ * check/download events and only opens Android's package installer on request.
  */
 object Updater {
 
-    private class Release(val tag: String, val apkUrl: String?, val shaUrl: String?, val notes: String)
+    data class UpdateInfo internal constructor(
+        val tag: String,
+        val notes: String,
+        internal val apkUrl: String,
+        internal val shaUrl: String?
+    )
 
-    fun check(a: Activity, td: (String, String, String) -> String) {
+    interface Listener {
+        fun onChecking()
+        fun onUpToDate(currentVersion: String)
+        fun onUpdateAvailable(info: UpdateInfo)
+        fun onDownloadStarted()
+        fun onDownloadProgress(downloadedBytes: Long, totalBytes: Long)
+        fun onDownloadReady(file: File)
+        fun onFailure(reason: String)
+    }
+
+    enum class InstallResult { STARTED, NEEDS_PERMISSION, FAILED }
+
+    private class Release(
+        val tag: String,
+        val apkUrl: String?,
+        val shaUrl: String?,
+        val notes: String
+    )
+
+    private class UpdateException(val reason: String) : Exception(reason)
+
+    fun currentVersion(a: Activity): String {
+        @Suppress("DEPRECATION")
+        return a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "0"
+    }
+
+    fun check(a: Activity, listener: Listener) {
         val repo = TextConfig.read(a, "app_config.txt")["update_repo"].orEmpty().trim()
-        if (repo.isEmpty()) { toast(a, td("upd_no_repo", "The update link is not set yet.", "پیوند به‌روزرسانی هنوز تنظیم نشده است.")); return }
-        toast(a, td("upd_checking", "Checking for updates...", "در حال بررسی به‌روزرسانی..."))
+        if (repo.isEmpty()) {
+            ui(a) { listener.onFailure("no_repo") }
+            return
+        }
+
+        ui(a) { listener.onChecking() }
         Thread {
             try {
-                val rel = latestRelease(repo)
-                val current = a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "0"
-                a.runOnUiThread {
-                    if (rel.apkUrl == null || !newer(rel.tag, current)) {
-                        toast(a, td("upd_latest", "You already have the latest version.", "نسخهٔ شما به‌روز است."))
-                    } else {
-                        var msg = String.format(td("upd_available", "Version %s is available. Download and install it?", "نسخهٔ %s موجود است. دانلود و نصب شود؟"), rel.tag)
-                        if (rel.notes.isNotBlank()) msg += "\n\n" + rel.notes.trim().take(600)
-                        AlertDialog.Builder(a)
-                            .setMessage(msg)
-                            .setPositiveButton(td("upd_yes", "Update", "به‌روزرسانی")) { _, _ -> download(a, rel, td) }
-                            .setNegativeButton(Lang.t(a, "close"), null)
-                            .show()
-                    }
+                val release = latestRelease(repo)
+                val current = currentVersion(a)
+                if (!newer(release.tag, current)) {
+                    ui(a) { listener.onUpToDate(current) }
+                } else if (release.apkUrl.isNullOrBlank()) {
+                    ui(a) { listener.onFailure("no_apk") }
+                } else {
+                    val info = UpdateInfo(release.tag, release.notes, release.apkUrl, release.shaUrl)
+                    ui(a) { listener.onUpdateAvailable(info) }
                 }
             } catch (_: Exception) {
-                a.runOnUiThread { toast(a, td("upd_failed", "Update failed. Check the internet connection.", "به‌روزرسانی ناموفق بود. اتصال اینترنت را بررسی کنید.")) }
+                ui(a) { listener.onFailure("failed") }
             }
         }.start()
     }
 
-    // ---------------------------------------------------------------- finding the newest release
+    fun download(a: Activity, update: UpdateInfo, listener: Listener) {
+        ui(a) { listener.onDownloadStarted() }
+        Thread {
+            var file: File? = null
+            var connection: HttpURLConnection? = null
+            try {
+                val directory = a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: a.filesDir
+                if (!directory.exists() && !directory.mkdirs()) throw IOException("download directory")
+                file = File(directory, "MetCode-update.apk")
+                if (file.exists()) file.delete()
+
+                connection = URL(update.apkUrl).openConnection() as HttpURLConnection
+                connection.connectTimeout = 15000
+                connection.readTimeout = 30000
+                connection.setRequestProperty("Accept", "application/vnd.android.package-archive")
+                connection.setRequestProperty("User-Agent", "MetCode Android Updater")
+                val response = connection.responseCode
+                if (response !in 200..299) throw IOException("HTTP " + response)
+
+                val total = connection.contentLength.toLong()
+                val digest = MessageDigest.getInstance("SHA-256")
+                var downloaded = 0L
+                var lastPercent = -1
+                connection.inputStream.use { input ->
+                    file.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            digest.update(buffer, 0, count)
+                            downloaded += count
+                            val percent = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else -1
+                            if (percent != lastPercent || downloaded % (256 * 1024L) < count) {
+                                lastPercent = percent
+                                val currentBytes = downloaded
+                                ui(a) { listener.onDownloadProgress(currentBytes, total) }
+                            }
+                        }
+                    }
+                }
+                connection.disconnect()
+                connection = null
+
+                if (downloaded <= 0L || !file.exists() || file.length() != downloaded) {
+                    throw IOException("incomplete download")
+                }
+
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                val expected = update.shaUrl?.let { fetchSha(it) }
+                if (expected != null && !expected.equals(actual, true)) {
+                    throw UpdateException("bad_checksum")
+                }
+
+                @Suppress("DEPRECATION")
+                val archive = a.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                if (archive == null || archive.packageName != a.packageName) {
+                    throw UpdateException("bad_file")
+                }
+
+                @Suppress("DEPRECATION")
+                val installed = a.packageManager.getPackageInfo(a.packageName, 0)
+                if (codeOf(archive) <= codeOf(installed)) {
+                    throw UpdateException("same_code")
+                }
+
+                val readyFile = file
+                ui(a) {
+                    listener.onDownloadProgress(downloaded, downloaded)
+                    listener.onDownloadReady(readyFile)
+                }
+            } catch (e: UpdateException) {
+                file?.delete()
+                ui(a) { listener.onFailure(e.reason) }
+            } catch (_: Exception) {
+                file?.delete()
+                ui(a) { listener.onFailure("failed") }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    fun install(a: Activity, file: File): InstallResult {
+        if (!file.exists() || file.length() == 0L) return InstallResult.FAILED
+
+        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
+            return try {
+                a.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + a.packageName)
+                    )
+                )
+                InstallResult.NEEDS_PERMISSION
+            } catch (_: Exception) {
+                InstallResult.FAILED
+            }
+        }
+
+        return try {
+            val uri = FileProvider.getUriForFile(a, a.packageName + ".fileprovider", file)
+            a.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            InstallResult.STARTED
+        } catch (_: Exception) {
+            InstallResult.FAILED
+        }
+    }
+
+    // ------------------------------------------------------------ release lookup
 
     private fun latestRelease(repo: String): Release {
-        try { return fromApi(repo) } catch (_: Exception) { /* rate limit or no network: try the web link */ }
-        return fromRedirect(repo)
+        return try {
+            fromApi(repo)
+        } catch (_: Exception) {
+            fromRedirect(repo)
+        }
     }
 
     private fun fromApi(repo: String): Release {
-        val json = JSONObject(httpGet("https://api.github.com/repos/$repo/releases/latest"))
+        val json = JSONObject(httpGet("https://api.github.com/repos/" + repo + "/releases/latest"))
         val assets = json.getJSONArray("assets")
         var preferredApk: String? = null
         var fallbackApk: String? = null
-        var preferredApkName: String? = null
-        var fallbackApkName: String? = null
+        var preferredName: String? = null
+        var fallbackName: String? = null
         val shaMap = HashMap<String, String>()
 
         for (i in 0 until assets.length()) {
-            val o = assets.getJSONObject(i)
-            val name = o.getString("name")
-            val url = o.getString("browser_download_url")
-
+            val asset = assets.getJSONObject(i)
+            val name = asset.getString("name")
+            val url = asset.getString("browser_download_url")
             if (name.endsWith(".apk", true)) {
                 if (name.equals("MetCode.apk", true)) {
                     preferredApk = url
-                    preferredApkName = name
+                    preferredName = name
                 } else if (fallbackApk == null || name.equals("app-release.apk", true)) {
                     fallbackApk = url
-                    fallbackApkName = name
+                    fallbackName = name
                 }
             } else if (name.endsWith(".sha256", true)) {
                 shaMap[name.lowercase(Locale.US)] = url
@@ -95,114 +231,91 @@ object Updater {
         }
 
         val selectedApk = preferredApk ?: fallbackApk
-        val selectedApkName = preferredApkName ?: fallbackApkName
-
-        var sha: String? = null
-        if (selectedApkName != null) {
-            val key = selectedApkName.lowercase(Locale.US)
-            sha = shaMap["$key.sha256"] ?: shaMap.values.firstOrNull()
-        }
-
-        return Release(json.getString("tag_name"), selectedApk, sha, json.optString("body", ""))
+        val selectedName = preferredName ?: fallbackName
+        val sha = selectedName?.let { shaMap[(it + ".sha256").lowercase(Locale.US)] }
+        return Release(
+            json.getString("tag_name"),
+            selectedApk,
+            sha,
+            json.optString("body", "")
+        )
     }
 
     private fun fromRedirect(repo: String): Release {
-        val c = URL("https://github.com/$repo/releases/latest").openConnection() as HttpURLConnection
-        c.instanceFollowRedirects = false
-        c.connectTimeout = 15000; c.readTimeout = 15000
-        val loc = c.getHeaderField("Location") ?: throw Exception("no release")
-        c.disconnect()
-        val tag = loc.substringAfter("/releases/tag/", "").substringBefore('?').trim('/')
-        if (tag.isEmpty()) throw Exception("no release")
-        val primary = "https://github.com/$repo/releases/download/$tag/MetCode.apk"
-        val fallback = "https://github.com/$repo/releases/download/$tag/app-release.apk"
-        val apk = if (existsUrl(primary)) primary else fallback
-        return Release(tag, apk, "$apk.sha256", "")
-    }
+        val connection = URL("https://github.com/" + repo + "/releases/latest").openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        try {
+            val location = connection.getHeaderField("Location") ?: throw IOException("no release")
+            val tag = location.substringAfter("/releases/tag/", "").substringBefore('?').trim('/')
+            if (tag.isEmpty()) throw IOException("no release")
 
-    private fun existsUrl(u: String): Boolean = try {
-        val c = URL(u).openConnection() as HttpURLConnection
-        c.requestMethod = "HEAD"
-        c.instanceFollowRedirects = true
-        c.connectTimeout = 5000; c.readTimeout = 5000
-        val code = c.responseCode
-        c.disconnect()
-        code in 200..399
-    } catch (_: Exception) { false }
-
-    // ---------------------------------------------------------------- download and install
-
-    private fun download(a: Activity, rel: Release, td: (String, String, String) -> String) {
-        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-            toast(a, td("upd_allow", "Allow this app to install updates, then tap Update again.", "اجازهٔ نصب برنامه‌ها را به این برنامه بدهید و دوباره به‌روزرسانی را بزنید."))
-            a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.packageName)))
-            return
+            val primary = "https://github.com/" + repo + "/releases/download/" + tag + "/MetCode.apk"
+            val fallback = "https://github.com/" + repo + "/releases/download/" + tag + "/app-release.apk"
+            val apk = if (existsUrl(primary)) primary else fallback
+            return Release(tag, apk, apk + ".sha256", "")
+        } finally {
+            connection.disconnect()
         }
-        toast(a, td("upd_downloading", "Downloading the update...", "در حال دانلود به‌روزرسانی..."))
-        Thread {
-            try {
-                val dir = a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
-                val file = File(dir, "update.apk")
-                val md = MessageDigest.getInstance("SHA-256")
-                val conn = URL(rel.apkUrl!!).openConnection() as HttpURLConnection
-                conn.connectTimeout = 15000; conn.readTimeout = 30000
-                DigestInputStream(conn.inputStream, md).use { input -> file.outputStream().use { out -> input.copyTo(out) } }
-                val actual = md.digest().joinToString("") { "%02x".format(it) }
-
-                val expected = rel.shaUrl?.let { fetchSha(it) }
-                if (expected != null && !expected.equals(actual, true)) {
-                    file.delete()
-                    a.runOnUiThread { toast(a, td("upd_bad_checksum", "The downloaded file does not match its checksum. Update cancelled.", "فایل دانلودشده با مقدار کنترلی (SHA-256) مطابقت ندارد. به‌روزرسانی لغو شد.")) }
-                    return@Thread
-                }
-                val info = a.packageManager.getPackageArchiveInfo(file.path, 0)
-                if (info == null || info.packageName != a.packageName) {
-                    file.delete()
-                    a.runOnUiThread { toast(a, td("upd_bad_file", "The downloaded file is not a valid update for this app.", "فایل دانلودشده به‌روزرسانی معتبری برای این برنامه نیست.")) }
-                    return@Thread
-                }
-                if (codeOf(info) <= codeOf(a.packageManager.getPackageInfo(a.packageName, 0))) {
-                    file.delete()
-                    a.runOnUiThread { toast(a, td("upd_same_code", "This release has the same or an older version code, so Android cannot install it.", "این نسخه شمارهٔ ساخت برابر یا قدیمی‌تر دارد و اندروید نمی‌تواند آن را نصب کند.")) }
-                    return@Thread
-                }
-                a.runOnUiThread {
-                    val uri = FileProvider.getUriForFile(a, a.packageName + ".fileprovider", file)
-                    a.startActivity(Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(uri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            } catch (_: Exception) {
-                a.runOnUiThread { toast(a, td("upd_failed", "Update failed. Check the internet connection.", "به‌روزرسانی ناموفق بود. اتصال اینترنت را بررسی کنید.")) }
-            }
-        }.start()
     }
 
-    /** The 64-character SHA-256 from a .sha256 file, or null when the release has none. */
-    private fun fetchSha(u: String): String? = try {
-        Regex("[0-9a-fA-F]{64}").find(httpGet(u))?.value
-    } catch (_: Exception) { null }
-
-    @Suppress("DEPRECATION")
-    private fun codeOf(p: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else p.versionCode.toLong()
-
-    private fun httpGet(u: String): String {
-        val c = URL(u).openConnection() as HttpURLConnection
-        c.connectTimeout = 15000; c.readTimeout = 15000
-        c.setRequestProperty("Accept", "application/vnd.github+json")
-        return c.inputStream.bufferedReader().use { it.readText() }
+    private fun existsUrl(url: String): Boolean = try {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = "HEAD"
+        connection.instanceFollowRedirects = true
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        try {
+            connection.responseCode in 200..399
+        } finally {
+            connection.disconnect()
+        }
+    } catch (_: Exception) {
+        false
     }
 
-    /** "v2.1" is newer than "2.0": compares the numbers in order. */
+    private fun fetchSha(url: String): String? = try {
+        Regex("[0-9a-fA-F]{64}").find(httpGet(url))?.value
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun httpGet(url: String): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "MetCode Android Updater")
+        try {
+            if (connection.responseCode !in 200..299) throw IOException("HTTP " + connection.responseCode)
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun codeOf(info: PackageInfo): Long {
+        @Suppress("DEPRECATION")
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+    }
+
+    /** Numeric comparison makes tags such as v0.2.0 newer than the installed 0.1.0. */
     private fun newer(tag: String, current: String): Boolean {
-        fun nums(s: String) = Regex("\\d+").findAll(s).map { it.value.toInt() }.toList()
-        val t = nums(tag); val c = nums(current)
-        for (i in 0 until maxOf(t.size, c.size)) {
-            val x = t.getOrElse(i) { 0 }; val y = c.getOrElse(i) { 0 }
-            if (x != y) return x > y
+        fun numbers(value: String) = Regex("\\d+").findAll(value).map { it.value.toInt() }.toList()
+        val target = numbers(tag)
+        val installed = numbers(current)
+        for (i in 0 until maxOf(target.size, installed.size)) {
+            val left = target.getOrElse(i) { 0 }
+            val right = installed.getOrElse(i) { 0 }
+            if (left != right) return left > right
         }
         return false
     }
 
-    private fun toast(a: Activity, t: String) = Toast.makeText(a, t, Toast.LENGTH_LONG).show()
+    private fun ui(a: Activity, action: () -> Unit) {
+        a.runOnUiThread {
+            if (!a.isFinishing && !a.isDestroyed) action()
+        }
+    }
 }
