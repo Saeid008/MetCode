@@ -62,6 +62,8 @@ class MainActivity : BaseActivity() {
     private var editingMinMaxWindowStartMillis: Long? = null
     private var editingMinMaxWindowEndMillis: Long? = null
     private var minMaxPageWindowKey: String? = null
+    private var lastAutoMinMaxDay: String? = null
+    private var lastAutoMinMaxHour: String? = null
     private var lastAutoMinMaxRegionStation: String? = null
     private var lastAutoMinMaxRegionCode: String? = null
 
@@ -951,7 +953,7 @@ class MainActivity : BaseActivity() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
         binding.tvNavMinMx.text = "MinMax"
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
-        binding.tvMmDayLabel.text = Td("mm_day", "Day (UTC)", "روز (UTC)")
+        binding.tvMmDayLabel.text = Td("mm_day", "Day", "روز")
         binding.tvMmHourLabel.text = Td("mm_hour", "Hour (UTC)", "ساعت (UTC)")
         binding.tvMmRegionLabel.text = Td("mm_region_icao", "Provincial centre ICAO", "کد ICAO مرکز استان")
         binding.tvMmT05.text = Td("mm_t05", "Minimum report", "گزارش کمینه")
@@ -983,7 +985,7 @@ class MainActivity : BaseActivity() {
                 updateMinMaxRequired(activeMinMaxPeriod().isMinimum)
             }
         }
-        for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT, binding.etMmRegionIcao)) f.addTextChangedListener(w)
+        for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT, binding.etMmRegionIcao, binding.etMmDay, binding.etMmHour)) f.addTextChangedListener(w)
     }
 
     /**
@@ -1012,10 +1014,11 @@ class MainActivity : BaseActivity() {
             minMaxCalendarKey(period.windowEnd).toString(),
             if (isMinimum) "min" else "max"
         ).joinToString("|")
+        val windowChanged = minMaxPageWindowKey != windowKey
 
         // Do not carry manually entered values from a previous station or UTC window.
         if (minMaxPageWindowKey != null &&
-            minMaxPageWindowKey != windowKey &&
+            windowChanged &&
             editingReportKind != "minmax"
         ) {
             listOf(
@@ -1042,8 +1045,28 @@ class MainActivity : BaseActivity() {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        setField(binding.etMmDay, reportUtc.get(Calendar.DAY_OF_MONTH).toString())
-        setField(binding.etMmHour, reportUtc.get(Calendar.HOUR_OF_DAY).toString())
+        val automaticDay = reportUtc.get(Calendar.DAY_OF_MONTH).toString()
+        val automaticHour = reportUtc.get(Calendar.HOUR_OF_DAY).toString()
+        val currentDay = binding.etMmDay.text.toString()
+        val currentHour = binding.etMmHour.text.toString()
+
+        if (editingReportKind != "minmax") {
+            val shouldUpdateDay = windowChanged ||
+                (lastAutoMinMaxDay != null && currentDay == lastAutoMinMaxDay) ||
+                (lastAutoMinMaxDay == null && currentDay.isBlank())
+            val shouldUpdateHour = windowChanged ||
+                (lastAutoMinMaxHour != null && currentHour == lastAutoMinMaxHour) ||
+                (lastAutoMinMaxHour == null && currentHour.isBlank())
+
+            if (shouldUpdateDay) setField(binding.etMmDay, automaticDay)
+            if (shouldUpdateHour) setField(binding.etMmHour, automaticHour)
+            if (shouldUpdateDay) lastAutoMinMaxDay = automaticDay
+            if (shouldUpdateHour) lastAutoMinMaxHour = automaticHour
+        } else {
+            // Keep the saved report's own day and hour while it is being edited.
+            lastAutoMinMaxDay = null
+            lastAutoMinMaxHour = null
+        }
 
         binding.tvMmHour.text = when {
             selectedStationName.isBlank() ->
@@ -1129,7 +1152,12 @@ class MainActivity : BaseActivity() {
         }
         val region = binding.etMmRegionIcao.text.toString().trim().uppercase(Locale.US)
         req(binding.etMmRegionIcao, !region.matches(Regex("[A-Z0-9]{4}")))
-        req(binding.etMmDay, binding.etMmDay.int()?.let { it in 1..31 } != true)
+        val period = activeMinMaxPeriod()
+        val monthBase = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = if (period.isMinimum) period.windowEnd.timeInMillis else period.windowStart.timeInMillis
+        }
+        val day = binding.etMmDay.int()
+        req(binding.etMmDay, day == null || day !in 1..monthBase.getActualMaximum(Calendar.DAY_OF_MONTH))
         req(binding.etMmHour, binding.etMmHour.int()?.let { it in 0..23 } != true)
         req(
             if (isMinimum) binding.etMmMinT else binding.etMmMaxT,
@@ -1177,21 +1205,25 @@ class MainActivity : BaseActivity() {
     private fun saveMinMx(quiet: Boolean): Boolean {
         val period = activeMinMaxPeriod()
         val requiredTemperature = if (period.isMinimum) binding.etMmMinT.num() else binding.etMmMaxT.num()
-        // The observation date belongs to the active UTC window; Min = 05 UTC, Max = 12 UTC.
+        // Keep the reporting month/year from the active window, but use the editable day and hour.
         val source = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             timeInMillis = if (period.isMinimum) period.windowEnd.timeInMillis else period.windowStart.timeInMillis
-            set(Calendar.HOUR_OF_DAY, if (period.isMinimum) 5 else 12)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        setField(binding.etMmDay, source.get(Calendar.DAY_OF_MONTH).toString())
-        setField(binding.etMmHour, source.get(Calendar.HOUR_OF_DAY).toString())
+        val enteredDay = binding.etMmDay.int()
+        val enteredHour = binding.etMmHour.int()
+        val maxDayInMonth = source.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val dateTimeValid = enteredDay != null && enteredDay in 1..maxDayInMonth &&
+            enteredHour != null && enteredHour in 0..23
+        if (dateTimeValid) {
+            source.set(Calendar.DAY_OF_MONTH, enteredDay!!)
+            source.set(Calendar.HOUR_OF_DAY, enteredHour!!)
+        }
         val code = minMxCode()
         val regionValid = binding.etMmRegionIcao.text.toString().trim()
             .uppercase(Locale.US).matches(Regex("[A-Z0-9]{4}"))
-        val dateTimeValid = binding.etMmDay.int()?.let { it in 1..31 } == true &&
-            binding.etMmHour.int()?.let { it in 0..23 } == true
         updateMinMaxRequired(period.isMinimum)
         if (selectedStationName.isBlank() || !regionValid || !dateTimeValid ||
             requiredTemperature == null || code.isBlank()) {
