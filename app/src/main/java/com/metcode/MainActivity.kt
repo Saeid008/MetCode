@@ -390,7 +390,7 @@ class MainActivity : BaseActivity() {
                 binding.progressUpdate.isIndeterminate = false
                 binding.progressUpdate.progress = percent
                 binding.tvUpdateProgress.text = String.format(Locale.US,
-                    Td("update_progress", "%1$d%% • %2$s / %3$s", "%1$d%% • %2$s / %3$s"),
+                    Td("update_progress", "%1\$d%% • %2\$s / %3\$s", "%1\$d%% • %2\$s / %3\$s"),
                     percent, updateBytes(downloadedBytes), updateBytes(totalBytes))
             } else {
                 binding.progressUpdate.isIndeterminate = true
@@ -406,7 +406,7 @@ class MainActivity : BaseActivity() {
             binding.progressUpdate.isIndeterminate = false
             binding.progressUpdate.progress = 100
             binding.tvUpdateProgress.text = String.format(Locale.US,
-                Td("update_progress", "%1$d%% • %2$s / %3$s", "%1$d%% • %2$s / %3$s"),
+                Td("update_progress", "%1\$d%% • %2\$s / %3\$s", "%1\$d%% • %2\$s / %3\$s"),
                 100, updateBytes(file.length()), updateBytes(file.length()))
             binding.tvUpdateStatus.text = Td("update_ready",
                 "Download complete. The update is ready to install.",
