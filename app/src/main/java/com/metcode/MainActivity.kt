@@ -542,8 +542,8 @@ class MainActivity : BaseActivity() {
         Linkify.addLinks(binding.tvAboutContent, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
         binding.tvAboutContent.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         binding.tvAboutContent.setLinkTextColor(ContextCompat.getColor(this, R.color.primary))
-        binding.tvUpdateTitle.text = Td("menu_update", "Update App", "به‌روزرسانی برنامه")
-        binding.tvUpdateCardTitle.text = Td("update_card_title", "Application update", "به‌روزرسانی برنامه")
+        binding.tvUpdateTitle.text = T("app_name")
+        binding.tvUpdateCardTitle.text = Td("menu_update", "Update App", "به‌روزرسانی برنامه")
         binding.tvUpdateInstalled.text = String.format(Locale.US,
             Td("update_installed", "Installed version: %s", "نسخه نصب‌شده: %s"),
             Updater.currentVersion(this))
