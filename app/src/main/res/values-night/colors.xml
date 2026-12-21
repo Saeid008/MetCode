@@ -20,6 +20,4 @@
     <color name="header_start">#0B3A82</color>
     <color name="header_end">#1253A8</color>
     <color name="chip_text">#E8F0FA</color>
-    <color name="station_glass">#D90B1C34</color>
-    <color name="station_glass_stroke">#6689A8D6</color>
 </resources>
