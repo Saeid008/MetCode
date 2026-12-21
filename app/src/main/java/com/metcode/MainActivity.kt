@@ -1100,8 +1100,16 @@ class MainActivity : BaseActivity() {
             return false
         }
 
-        // Use the current UTC hour for new reports; retain the original UTC timestamp when editing.
-        val source = period.referenceTime
+        // The MinMax observation time is fixed: 05 UTC for minimum, 12 UTC for maximum.
+        val source = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = if (period.isMinimum) period.windowEnd.timeInMillis else period.windowStart.timeInMillis
+            set(Calendar.HOUR_OF_DAY, if (period.isMinimum) 5 else 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        setField(binding.etMmDay, source.get(Calendar.DAY_OF_MONTH).toString())
+        setField(binding.etMmHour, source.get(Calendar.HOUR_OF_DAY).toString())
         val sameReportKind = editingReportKind == "minmax"
         val id = if (sameReportKind) editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
         val snapshotVersion = if (sameReportKind) editingSnapshotVersion else 1
@@ -1284,8 +1292,80 @@ class MainActivity : BaseActivity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
                 setPadding(0, (4 * dp).toInt(), 0, 0)
             })
+            card.addView(TextView(this).apply {
+                text = Td("report_edit_date", "Edit report date", "ویرایش تاریخ گزارش")
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.primary))
+                textSize = 12f
+                setPadding(0, (6 * dp).toInt(), 0, 0)
+                setOnClickListener { editReportDate(r) }
+            })
             binding.llReports.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt()) })
         }
+    }
+
+    /** Edits the calendar date of a saved report without changing its observation hour. */
+    private fun editReportDate(report: Report) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 0)
+        }
+        fun dateField(hint: String, value: Int): EditText =
+            EditText(this).apply {
+                this.hint = hint
+                setText(value.toString())
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                gravity = Gravity.CENTER
+                isSingleLine = true
+            }
+        val year = dateField(Td("f_year", "Year", "سال"), report.year)
+        val month = dateField(Td("f_month", "Month", "ماه"), report.month)
+        val day = dateField(Td("f_day", "Day", "روز"), report.day)
+        listOf(year, month, day).forEach { container.addView(it) }
+        AlertDialog.Builder(this)
+            .setTitle(Td("report_edit_date", "Edit report date", "ویرایش تاریخ گزارش"))
+            .setView(container)
+            .setPositiveButton(Td("save", "Save", "ذخیره")) { _, _ ->
+                val y = year.text.toString().toIntOrNull()
+                val m = month.text.toString().toIntOrNull()
+                val d = day.text.toString().toIntOrNull()
+                val updated = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                    isLenient = false
+                    clear()
+                    if (y != null && m != null && d != null) {
+                        set(Calendar.YEAR, y)
+                        set(Calendar.MONTH, m - 1)
+                        set(Calendar.DAY_OF_MONTH, d)
+                        set(Calendar.HOUR_OF_DAY, report.hour)
+                    }
+                }
+                try {
+                    if (y == null || m !in 1..12 || d == null) throw IllegalArgumentException()
+                    updated.timeInMillis
+                    val old = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                        clear()
+                        set(report.year, report.month - 1, report.day, report.hour, 0, 0)
+                    }
+                    val delta = updated.timeInMillis - old.timeInMillis
+                    report.year = y
+                    report.month = m
+                    report.day = d
+                    if (report.kind == "minmax") {
+                        if (report.fields.has("_minmaxWindowStartMillis")) {
+                            report.fields.put("_minmaxWindowStartMillis", report.fields.getLong("_minmaxWindowStartMillis") + delta)
+                        }
+                        if (report.fields.has("_minmaxWindowEndMillis")) {
+                            report.fields.put("_minmaxWindowEndMillis", report.fields.getLong("_minmaxWindowEndMillis") + delta)
+                        }
+                    }
+                    ReportStore.upsert(this, report)
+                    refreshReportList()
+                } catch (_: Exception) {
+                    Toast.makeText(this, Td("report_invalid_date", "Please enter a valid date.", "لطفاً تاریخ معتبری وارد کنید."), Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(T("close"), null)
+            .show()
     }
 
     private fun restoreSnapshotTree(view: View, fields: JSONObject) {
