@@ -32,6 +32,7 @@ update_downloading = در حال دانلود به‌روزرسانی...
 update_progress = %1$d%% • %2$s / %3$s
 update_progress_unknown = %s دانلود شده
 update_ready = دانلود کامل شد. نسخه جدید آماده نصب است.
+update_notes = شرح تغییرات نسخه
 update_install = نصب به‌روزرسانی
 update_allow_install = در تنظیمات اندروید اجازه نصب برنامه‌های ناشناس را به هواکُد بدهید؛ سپس دوباره «نصب به‌روزرسانی» را بزنید.
 update_no_repo = منبع دریافت به‌روزرسانی تنظیم نشده است.
