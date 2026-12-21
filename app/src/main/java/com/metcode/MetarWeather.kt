@@ -52,9 +52,9 @@ object MetarWeather {
 
             // Blowing/drifting snow: low = DR, high = BL.
             36 -> listOf("DRSN")
-            37 -> listOf("+DRSN")
+            37 -> listOf("DRSN")
             38 -> listOf("BLSN")
-            39 -> listOf("+BLSN")
+            39 -> listOf("BLSN")
 
             40 -> listOf("VCFG")
             41 -> listOf("BCFG")
@@ -83,7 +83,7 @@ object MetarWeather {
             70, 71 -> listOf("-SN")
             72, 73 -> listOf("SN")
             74, 75 -> listOf("+SN")
-            76 -> emptyList() // Ice prisms/diamond dust: no direct ICAO Annex 3 group.
+            76 -> listOf("IC") // Ice crystals (diamond dust) have the METAR group IC.
             77 -> listOf("SG")
             78 -> emptyList() // Isolated star-like snow crystals: no direct ICAO Annex 3 group.
             79 -> listOf("PL")
@@ -119,13 +119,13 @@ object MetarWeather {
             else -> emptyList()
         }
 
-        if (visM == null) return groups
-
         return when (ww) {
-            4, 5, 6 -> groups.takeIf { visM <= 5000 } ?: emptyList()
-            10 -> groups.takeIf { visM in 1000..5000 } ?: emptyList()
-            11, 12 -> groups.takeIf { visM in 1000..10000 } ?: emptyList()
-            in 42..47, 48, 49 -> groups.takeIf { visM < 1000 } ?: emptyList()
+            4, 5, 6 -> groups.takeIf { visM != null && visM <= 5000 } ?: emptyList()
+            10 -> groups.takeIf { visM != null && visM in 1000..5000 } ?: emptyList()
+            // MIFG requires visibility at 2 m to be at least 1 000 m.
+            // There is no 10 000 m upper limit in ICAO/WMO regulation 15.8.15.
+            11, 12 -> groups.takeIf { visM != null && visM >= 1000 } ?: emptyList()
+            in 42..47, 48, 49 -> groups.takeIf { visM != null && visM < 1000 } ?: emptyList()
             else -> groups
         }
     }
@@ -175,7 +175,7 @@ object MetarWeather {
         val types: List<String>
     )
 
-    private val precipitationTypes = listOf("DZ", "RA", "SN", "SG", "PL", "GR", "GS")
+    private val precipitationTypes = listOf("DZ", "RA", "SN", "SG", "IC", "PL", "GR", "GS")
 
     private fun parsePrecipitation(group: String): ParsedPrecipitation? {
         var value = group
@@ -188,6 +188,8 @@ object MetarWeather {
             value.startsWith("TS") -> "TS"
             value.startsWith("SH") -> "SH"
             value.startsWith("FZ") -> "FZ"
+            value.startsWith("DR") -> "DR"
+            value.startsWith("BL") -> "BL"
             else -> ""
         }
         value = value.drop(descriptor.length)
@@ -214,8 +216,8 @@ object MetarWeather {
         val descriptor = when {
             hasTsDescriptor -> {
                 // When thunderstorm is observed, TS takes precedence over SH.
-                // FZ remains a separate descriptor because TSFZ groups are not
-                // part of the permitted ICAO combinations used by this mapper.
+                // FZ, DR and BL cannot be applied to the other precipitation
+                // components in the same combined group.
                 if (descriptors.any { it !in setOf("TS", "SH") }) return null
                 "TS"
             }
@@ -223,6 +225,11 @@ object MetarWeather {
             descriptors.size == 1 -> descriptors.single()
             else -> ""
         }
+
+        // DR/BL describe drifting or blowing snow. Keep these as their own
+        // precipitation groups; never let their descriptor modify rain or
+        // another snow form entered in a different WW field.
+        if (descriptor in setOf("DR", "BL") && precipitation.size > 1) return null
 
         // SH and FZ must apply explicitly and consistently to every component.
         if (descriptor == "SH" && precipitation.any { it.descriptor != "SH" }) return null
@@ -251,7 +258,7 @@ object MetarWeather {
         return when (group.removePrefix("-").removePrefix("+")) {
             "BR", "FG", "BCFG", "MIFG", "PRFG", "FZFG", "VCFG",
             "FU", "HZ", "DU", "SA", "VA", "BLDU", "BLSA",
-            "BLSN", "DRSN", "DRDU", "DRSA" -> 1
+            "DRDU", "DRSA" -> 1
             else -> 2
         }
     }
@@ -262,5 +269,5 @@ object MetarWeather {
      * CAVOK in those cases.
      */
     fun hasUnmappedCurrentWeather(ww: Int?): Boolean =
-        ww != null && ww in setOf(14, 15, 16, 76, 78, 87, 88, 89, 90, 93, 94, 95, 96, 97, 99)
+        ww != null && ww in setOf(14, 15, 16, 78, 87, 88, 89, 90, 93, 94, 95, 96, 97, 99)
 }
