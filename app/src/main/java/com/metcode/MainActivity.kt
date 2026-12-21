@@ -942,6 +942,8 @@ class MainActivity : BaseActivity() {
         binding.navMinMx.setOnClickListener { showPageId(3) }
         binding.tvNavMinMx.text = "MinMax"
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
+        binding.tvMmDayLabel.text = Td("mm_day", "Day (UTC)", "روز (UTC)")
+        binding.tvMmHourLabel.text = Td("mm_hour", "Hour (UTC)", "ساعت (UTC)")
         binding.tvMmT05.text = Td("mm_t05", "Minimum report", "گزارش کمینه")
         binding.tvMmT12.text = Td("mm_t12", "Maximum report", "گزارش بیشینه")
         binding.tvMmNone.text = Td("mm_none", "Select a station to prepare a MinMax report.", "برای تهیه گزارش کمینه/بیشینه، ابتدا ایستگاه را انتخاب کنید.")
@@ -1001,6 +1003,16 @@ class MainActivity : BaseActivity() {
         show(binding.secMm05, isMinimum)
         show(binding.secMm12, !isMinimum)
         show(binding.tvMmNone, selectedStationName.isBlank())
+
+        val reportUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = if (isMinimum) period.windowEnd.timeInMillis else period.windowStart.timeInMillis
+            set(Calendar.HOUR_OF_DAY, if (isMinimum) 5 else 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        setField(binding.etMmDay, reportUtc.get(Calendar.DAY_OF_MONTH).toString())
+        setField(binding.etMmHour, reportUtc.get(Calendar.HOUR_OF_DAY).toString())
 
         binding.tvMmHour.text = when {
             selectedStationName.isBlank() ->
@@ -1340,7 +1352,7 @@ class MainActivity : BaseActivity() {
                     }
                 }
                 try {
-                    if (y == null || m !in 1..12 || d == null) throw IllegalArgumentException()
+                    if (y == null || m == null || m !in 1..12 || d == null) throw IllegalArgumentException()
                     updated.timeInMillis
                     val old = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                         clear()
