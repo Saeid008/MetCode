@@ -592,7 +592,10 @@ class MainActivity : BaseActivity() {
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        binding.btnRefresh.setOnClickListener { refreshHomeReport() }
+        binding.btnRefresh.setOnClickListener {
+            animateRefreshIcon(binding.btnRefresh)
+            refreshHomeReport()
+        }
         binding.chipStation.setOnClickListener { showPage(false); binding.actvStation.requestFocus() }
         binding.navHome.setOnClickListener { showPage(true) }
         binding.navStation.setOnClickListener { showPage(false) }
@@ -962,7 +965,10 @@ class MainActivity : BaseActivity() {
         binding.tvMmL6.text = Td("mm_maxt", "Max Temp (°C)", "بیشینهٔ دما (°C)")
         binding.btnMmSave.text = Td("btn_save_report", "Save report", "ذخیره گزارش")
         binding.btnMmCopy.text = Td("mm_copy", "Copy MinMax", "کپی MinMax")
-        binding.btnRefreshMinMx.setOnClickListener { refreshMinMaxReport() }
+        binding.btnRefreshMinMx.setOnClickListener {
+            animateRefreshIcon(binding.btnRefreshMinMx)
+            refreshMinMaxReport()
+        }
         binding.btnMmSave.setOnClickListener { saveMinMx(false) }
         binding.btnMmCopy.setOnClickListener { saveMinMx(true); copyText("MinMax", minMxCode()) }
         val w = object : TextWatcher {
@@ -1897,6 +1903,23 @@ class MainActivity : BaseActivity() {
         show(box(binding.etR6h), ir == 1 && sm)
         // Group 7R24R24R24R24 is available only at standard SM/SI synoptic hours.
         show(binding.secRain24Group, h >= 0 && h % 3 == 0 && (ir == 1 || ir == 4))
+    }
+
+    /**
+     * Rotates a refresh icon exactly one full turn clockwise for every click.
+     * If clicked again while rotating, the current animation is replaced and a
+     * fresh 360-degree turn starts from the icon's visible rotation.
+     */
+    private fun animateRefreshIcon(icon: View) {
+        icon.animate().cancel()
+        val startRotation = icon.rotation % 360f
+        icon.rotation = startRotation
+        icon.animate()
+            .rotation(startRotation + 360f)
+            .setDuration(550L)
+            .setInterpolator(android.view.animation.LinearInterpolator())
+            .withEndAction { icon.rotation = 0f }
+            .start()
     }
 
     /**
