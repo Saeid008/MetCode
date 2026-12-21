@@ -254,6 +254,8 @@ class CloudEncodingTest {
         assertEquals(17, SynopEncoder.selectPresentWeatherCode(listOf(17, 21, 33)))
         assertEquals(60, SynopEncoder.selectPresentWeatherCode(listOf(17, 33, 60)))
         assertEquals(29, SynopEncoder.selectPresentWeatherCode(listOf(21, 28, 29)))
+        assertEquals(15, SynopEncoder.selectPresentWeatherCode(listOf(15, 21)))
+        assertEquals(16, SynopEncoder.selectPresentWeatherCode(listOf(16, 29)))
         assertEquals(null, SynopEncoder.selectPresentWeatherCode(emptyList()))
     }
 
