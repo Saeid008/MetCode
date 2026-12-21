@@ -25,7 +25,7 @@ import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.text.util.Linkify
 import android.view.ViewGroup
-import android.widget.PopupMenu
+import androidx.appcompat.widget.PopupMenu
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import android.widget.AdapterView
@@ -285,7 +285,7 @@ class MainActivity : BaseActivity() {
 
     private fun setupMenu() {
         val open = { v: View ->
-            val popup = PopupMenu(this, v)
+            val popup = PopupMenu(this, v, Gravity.NO_GRAVITY, 0, R.style.Widget_MetCode_PopupMenu)
             popup.menu.add(0, 5, 0, Td("menu_home", "Home", "خانه"))
             popup.menu.add(0, 6, 1, Td("menu_reports", "Saved reports", "گزارش‌های ذخیره‌شده"))
             popup.menu.add(0, 8, 1, Td("menu_minmax", "MinMax Report", "گزارش MinMax"))
