@@ -944,7 +944,7 @@ class MainActivity : BaseActivity() {
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
         binding.tvMmT05.text = Td("mm_t05", "Minimum report", "گزارش کمینه")
         binding.tvMmT12.text = Td("mm_t12", "Maximum report", "گزارش بیشینه")
-        binding.tvMmNone.text = Td("mm_none", "No saved SYNOP reports with temperature are available for this station. Save SYNOP reports first.", "برای این ایستگاه گزارش SYNOP ذخیره‌شدهٔ دارای دما وجود ندارد. ابتدا گزارش‌های SYNOP را ذخیره کنید.")
+        binding.tvMmNone.text = Td("mm_none", "Select a station to prepare a MinMax report.", "برای تهیه گزارش کمینه/بیشینه، ابتدا ایستگاه را انتخاب کنید.")
         binding.tvMmL1.text = Td("mm_maxrh", "Max Humidity (%)", "بیشینهٔ رطوبت (%)")
         binding.tvMmL2.text = Td("mm_minrh", "Min Humidity (%)", "کمینهٔ رطوبت (%)")
         binding.tvMmL3.text = Td("mm_mint", "Min Temp (°C)", "کمینهٔ دما (°C)")
@@ -1002,11 +1002,14 @@ class MainActivity : BaseActivity() {
         show(binding.secMm12, !isMinimum)
         show(binding.tvMmNone, selectedStationName.isBlank())
 
-        binding.tvMmHour.text = if (hasTemperature) {
-            Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارش‌های ذخیره‌شده.")
-        } else {
-            Td("mm_period", "No saved temperature is available in this UTC window. Enter the value manually or save SYNOP reports first.",
-                "برای این بازهٔ UTC دمای ذخیره‌شده‌ای وجود ندارد؛ مقدار را دستی وارد کنید یا ابتدا گزارش‌های SYNOP را ذخیره کنید.")
+        binding.tvMmHour.text = when {
+            selectedStationName.isBlank() ->
+                Td("mm_period", "Select a station to begin.", "برای شروع، ابتدا یک ایستگاه انتخاب کنید.")
+            hasTemperature ->
+                Td("mm_saved_values", "Values are displayed based on saved reports.", "نمایش مقادیر بر اساس گزارش‌های ذخیره‌شده.")
+            else ->
+                Td("mm_period", "No saved temperature is available in this UTC window. Enter the value manually or save SYNOP reports first.",
+                    "برای این بازهٔ UTC دمای ذخیره‌شده‌ای وجود ندارد؛ مقدار را دستی وارد کنید یا ابتدا گزارش‌های SYNOP را ذخیره کنید.")
         }
         autofillMinMx(period)
         binding.tvMinMxOut.text = minMxCode()
