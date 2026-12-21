@@ -404,6 +404,48 @@ class MainActivity : BaseActivity() {
         Linkify.addLinks(binding.tvAboutContent, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
         binding.tvAboutContent.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         binding.tvAboutContent.setLinkTextColor(ContextCompat.getColor(this, R.color.primary))
+        binding.tvUpdateTitle.text = Td("menu_update", "Update App", "به‌روزرسانی برنامه")
+        binding.tvUpdateCardTitle.text = Td("update_card_title", "Application update", "به‌روزرسانی برنامه")
+        binding.tvUpdateInstalled.text = String.format(Locale.US,
+            Td("update_installed", "Installed version: %s", "نسخه نصب‌شده: %s"),
+            Updater.currentVersion(this))
+        binding.tvUpdateStatus.text = Td("update_status_idle",
+            "Check whether a newer version of MetCode is available.",
+            "برای بررسی انتشار نسخه جدید هواکُد، دکمه زیر را بزنید.")
+        binding.tvUpdateNotesTitle.text = Td("update_notes", "Release notes", "شرح تغییرات نسخه")
+        binding.btnCheckUpdate.text = Td("update_check", "Check for updates", "بررسی به‌روزرسانی برنامه")
+        binding.btnDownloadUpdate.text = Td("update_download", "Download update", "دانلود به‌روزرسانی")
+        binding.btnInstallUpdate.text = Td("update_install", "Install update", "نصب به‌روزرسانی")
+        binding.btnCheckUpdate.setOnClickListener { checkForUpdates() }
+        binding.btnDownloadUpdate.setOnClickListener {
+            val update = pendingUpdate
+            if (update != null) {
+                binding.btnDownloadUpdate.isEnabled = false
+                downloadedUpdateFile = null
+                Updater.download(this, update, updateListener())
+            }
+        }
+        binding.btnInstallUpdate.setOnClickListener {
+            val file = downloadedUpdateFile
+            when {
+                file == null -> binding.tvUpdateStatus.text = Td("update_install_missing",
+                    "Download the update before installing it.", "ابتدا فایل به‌روزرسانی را دانلود کنید.")
+                else -> when (Updater.install(this, file)) {
+                    Updater.InstallResult.STARTED -> binding.tvUpdateStatus.text = Td("update_opening_installer",
+                        "Opening the Android installer...", "در حال باز کردن نصب‌کننده اندروید...")
+                    Updater.InstallResult.NEEDS_PERMISSION -> binding.tvUpdateStatus.text = Td("update_allow_install",
+                        "Allow MetCode to install unknown apps in Android settings, then tap Install update again.",
+                        "در تنظیمات اندروید اجازه نصب برنامه‌های ناشناس را به هواکُد بدهید؛ سپس دوباره «نصب به‌روزرسانی» را بزنید.")
+                    Updater.InstallResult.FAILED -> binding.tvUpdateStatus.text = Td("update_install_failed",
+                        "Android could not open the installer. Try again.", "اندروید نتوانست نصب‌کننده را باز کند. دوباره تلاش کنید.")
+                }
+            }
+        }
+        Style.font(this, binding.tvUpdateStatus)
+        Style.font(this, binding.tvUpdateNotes)
+        Style.font(this, binding.tvUpdateInstalled)
+        Style.font(this, binding.tvUpdateLatest)
+        Style.font(this, binding.tvUpdateNotesTitle)
         binding.btnCopySynop.text = Td("copy_synop", "Copy SYNOP", "کپی SYNOP")
         binding.btnCopyMetar.text = Td("copy_metar", "Copy METAR", "کپی METAR")
 
