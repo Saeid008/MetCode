@@ -129,7 +129,7 @@ object SynopEncoder {
         if (valid.isEmpty()) return null
 
         val precipitationAtObservation = valid.any { code ->
-            code in 50..90 || code in 91..97 || code == 99
+            code in 14..16 || code in 50..90 || code in 91..97 || code == 99
         }
         val timeApplicable = if (precipitationAtObservation) {
             valid.filterNot { it in 20..29 }
