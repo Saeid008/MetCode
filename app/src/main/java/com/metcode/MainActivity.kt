@@ -284,11 +284,11 @@ class MainActivity : BaseActivity() {
             val value = card.getChildAt(2) as? TextView ?: return@forEach
 
             label.text = if (Lang.isFa(this)) faLabel else enLabel
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             label.maxLines = 1
             label.ellipsize = android.text.TextUtils.TruncateAt.END
 
-            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             value.maxLines = 1
             value.ellipsize = android.text.TextUtils.TruncateAt.END
         }
