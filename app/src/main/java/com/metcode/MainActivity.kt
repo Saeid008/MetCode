@@ -308,6 +308,144 @@ class MainActivity : BaseActivity() {
             .show()
     }
 
+    private fun checkForUpdates() {
+        pendingUpdate = null
+        downloadedUpdateFile = null
+        binding.tvUpdateInstalled.text = String.format(Locale.US,
+            Td("update_installed", "Installed version: %s", "نسخه نصب‌شده: %s"),
+            Updater.currentVersion(this))
+        binding.tvUpdateLatest.visibility = View.GONE
+        binding.tvUpdateNotesTitle.visibility = View.GONE
+        binding.tvUpdateNotes.visibility = View.GONE
+        binding.btnDownloadUpdate.visibility = View.GONE
+        binding.btnInstallUpdate.visibility = View.GONE
+        binding.progressUpdate.visibility = View.GONE
+        binding.tvUpdateProgress.visibility = View.GONE
+        binding.progressUpdate.isIndeterminate = false
+        binding.progressUpdate.progress = 0
+        binding.btnCheckUpdate.isEnabled = false
+        Updater.check(this, updateListener())
+    }
+
+    private fun updateListener() = object : Updater.Listener {
+        override fun onChecking() {
+            binding.btnCheckUpdate.isEnabled = false
+            binding.tvUpdateStatus.text = Td("update_checking",
+                "Checking GitHub for the latest release...", "در حال بررسی آخرین نسخه در GitHub...")
+        }
+
+        override fun onUpToDate(currentVersion: String) {
+            binding.btnCheckUpdate.isEnabled = true
+            binding.tvUpdateInstalled.text = String.format(Locale.US,
+                Td("update_installed", "Installed version: %s", "نسخه نصب‌شده: %s"), currentVersion)
+            binding.tvUpdateLatest.visibility = View.GONE
+            binding.btnDownloadUpdate.visibility = View.GONE
+            binding.btnInstallUpdate.visibility = View.GONE
+            binding.progressUpdate.visibility = View.GONE
+            binding.tvUpdateProgress.visibility = View.GONE
+            binding.tvUpdateStatus.text = Td("update_up_to_date",
+                "You are using the latest version of MetCode.",
+                "نسخه نصب‌شده هواکُد به‌روز است.")
+        }
+
+        override fun onUpdateAvailable(info: Updater.UpdateInfo) {
+            pendingUpdate = info
+            binding.btnCheckUpdate.isEnabled = true
+            binding.tvUpdateLatest.text = String.format(Locale.US,
+                Td("update_latest", "Latest version: %s", "آخرین نسخه: %s"), info.tag)
+            binding.tvUpdateLatest.visibility = View.VISIBLE
+            binding.tvUpdateStatus.text = Td("update_available",
+                "A newer version is available. Download it below.",
+                "نسخه جدیدی منتشر شده است. برای دریافت آن، دکمه دانلود را بزنید.")
+            binding.tvUpdateNotes.text = info.notes.trim()
+            val hasNotes = info.notes.isNotBlank()
+            binding.tvUpdateNotesTitle.visibility = if (hasNotes) View.VISIBLE else View.GONE
+            binding.tvUpdateNotes.visibility = if (hasNotes) View.VISIBLE else View.GONE
+            binding.btnDownloadUpdate.visibility = View.VISIBLE
+            binding.btnDownloadUpdate.isEnabled = true
+            binding.btnInstallUpdate.visibility = View.GONE
+            binding.progressUpdate.visibility = View.GONE
+            binding.tvUpdateProgress.visibility = View.GONE
+        }
+
+        override fun onDownloadStarted() {
+            binding.btnCheckUpdate.isEnabled = false
+            binding.btnDownloadUpdate.isEnabled = false
+            binding.btnDownloadUpdate.visibility = View.GONE
+            binding.btnInstallUpdate.visibility = View.GONE
+            binding.progressUpdate.visibility = View.VISIBLE
+            binding.progressUpdate.isIndeterminate = true
+            binding.tvUpdateProgress.visibility = View.VISIBLE
+            binding.tvUpdateProgress.text = Td("update_download_start",
+                "Preparing download...", "آماده‌سازی دانلود...")
+            binding.tvUpdateStatus.text = Td("update_downloading",
+                "Downloading the update...", "در حال دانلود به‌روزرسانی...")
+        }
+
+        override fun onDownloadProgress(downloadedBytes: Long, totalBytes: Long) {
+            binding.progressUpdate.visibility = View.VISIBLE
+            binding.tvUpdateProgress.visibility = View.VISIBLE
+            if (totalBytes > 0L) {
+                val percent = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                binding.progressUpdate.isIndeterminate = false
+                binding.progressUpdate.progress = percent
+                binding.tvUpdateProgress.text = String.format(Locale.US,
+                    Td("update_progress", "%1$d%% • %2$s / %3$s", "%1$d%% • %2$s / %3$s"),
+                    percent, updateBytes(downloadedBytes), updateBytes(totalBytes))
+            } else {
+                binding.progressUpdate.isIndeterminate = true
+                binding.tvUpdateProgress.text = String.format(Locale.US,
+                    Td("update_progress_unknown", "Downloaded %s", "%s دانلود شده"),
+                    updateBytes(downloadedBytes))
+            }
+        }
+
+        override fun onDownloadReady(file: File) {
+            downloadedUpdateFile = file
+            binding.btnCheckUpdate.isEnabled = true
+            binding.progressUpdate.isIndeterminate = false
+            binding.progressUpdate.progress = 100
+            binding.tvUpdateProgress.text = String.format(Locale.US,
+                Td("update_progress", "%1$d%% • %2$s / %3$s", "%1$d%% • %2$s / %3$s"),
+                100, updateBytes(file.length()), updateBytes(file.length()))
+            binding.tvUpdateStatus.text = Td("update_ready",
+                "Download complete. The update is ready to install.",
+                "دانلود کامل شد. نسخه جدید آماده نصب است.")
+            binding.btnDownloadUpdate.visibility = View.GONE
+            binding.btnInstallUpdate.visibility = View.VISIBLE
+        }
+
+        override fun onFailure(reason: String) {
+            binding.btnCheckUpdate.isEnabled = true
+            binding.progressUpdate.visibility = View.GONE
+            binding.tvUpdateProgress.visibility = View.GONE
+            binding.tvUpdateStatus.text = when (reason) {
+                "no_repo" -> Td("update_no_repo", "The update source is not configured.",
+                    "منبع دریافت به‌روزرسانی تنظیم نشده است.")
+                "no_apk" -> Td("update_no_apk", "A newer release was found, but it has no APK file.",
+                    "نسخه جدید پیدا شد، اما فایل APK به آن پیوست نشده است.")
+                "bad_checksum" -> Td("update_bad_checksum", "Download verification failed. The update was cancelled.",
+                    "بررسی صحت فایل دانلودشده ناموفق بود؛ نصب لغو شد.")
+                "bad_file" -> Td("update_bad_file", "The downloaded file is not a valid update for MetCode.",
+                    "فایل دانلودشده یک به‌روزرسانی معتبر برای هواکُد نیست.")
+                "same_code" -> Td("update_same_code", "This APK is not newer than the installed version.",
+                    "شماره ساخت این فایل از نسخه نصب‌شده جدیدتر نیست.")
+                else -> Td("update_failed", "Update failed. Check your internet connection and try again.",
+                    "به‌روزرسانی ناموفق بود. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.")
+            }
+            if (pendingUpdate != null && downloadedUpdateFile == null) {
+                binding.btnDownloadUpdate.visibility = View.VISIBLE
+                binding.btnDownloadUpdate.isEnabled = true
+            }
+        }
+    }
+
+    private fun updateBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        bytes >= 1024L -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+        else -> bytes.toString() + " B"
+    }
+
     // ------------------------------------------- dropdowns with descriptions (app language)
 
     private fun setupChoices() {
