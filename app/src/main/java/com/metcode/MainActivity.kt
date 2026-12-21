@@ -36,6 +36,7 @@ import android.widget.EditText
 import android.widget.Spinner
 import android.widget.Toast
 import com.metcode.databinding.ActivityMainBinding
+import java.io.File
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -76,6 +77,8 @@ class MainActivity : BaseActivity() {
 
     private var currentSynop = ""
     private var currentMetar = ""
+    private var pendingUpdate: Updater.UpdateInfo? = null
+    private var downloadedUpdateFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
     private val refreshRunnable = Runnable { refreshCodes() }
 
@@ -263,7 +266,7 @@ class MainActivity : BaseActivity() {
             popup.menu.add(0, 2, 6, T("menu_about"))
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    1 -> showLanguageDialog(); 2 -> showPageId(4); 3 -> Updater.check(this) { k, en, fa -> Td(k, en, fa) }
+                    1 -> showLanguageDialog(); 2 -> showPageId(4); 3 -> showPageId(5)
                     4 -> showPageId(2); 5 -> showPageId(0); 6 -> showPageId(1); 8 -> showPageId(3); 7 -> showNightDialog()
                 }
                 true
@@ -275,6 +278,7 @@ class MainActivity : BaseActivity() {
         binding.btnMenuReports.setOnClickListener { open(it) }
         binding.btnMenuMinMx.setOnClickListener { open(it) }
         binding.btnMenuAbout.setOnClickListener { open(it) }
+        binding.btnMenuUpdate.setOnClickListener { open(it) }
     }
 
     private fun showNightDialog() {
@@ -354,7 +358,7 @@ class MainActivity : BaseActivity() {
         binding.chipStation.setOnClickListener { showPage(false); binding.actvStation.requestFocus() }
         binding.navHome.setOnClickListener { showPage(true) }
         binding.navStation.setOnClickListener { showPage(false) }
-        binding.navUpdate.setOnClickListener { Updater.check(this) { k, en, fa -> Td(k, en, fa) } }
+        binding.navUpdate.setOnClickListener { showPageId(5) }
         binding.navAbout.setOnClickListener { showPageId(4) }
         // wind direction boxes: type it or pick 000 ... 360, 099 (variable) or "/" from the list; wind speed up to 0.4 means calm = 000
         val wd = (200 * resources.displayMetrics.density).toInt()
