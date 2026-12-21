@@ -18,6 +18,31 @@ about_text = هواکُد (MetCode) توسط دیده بان ۴۰۸۲۷ با ه�
 مخزن پروه: https://github.com/Saeid008/MetCode
 گزارش خطا و پیشنهادها: https://github.com/Saeid008/MetCode/issues/new
 ایمیل: mo.sa.sarabandi@gmail.com
+update_card_title = به‌روزرسانی برنامه
+update_installed = نسخه نصب‌شده: %s
+update_latest = آخرین نسخه: %s
+update_status_idle = برای بررسی انتشار نسخه جدید هواکُد، دکمه زیر را بزنید.
+update_check = بررسی به‌روزرسانی برنامه
+update_checking = در حال بررسی آخرین نسخه در GitHub...
+update_up_to_date = نسخه نصب‌شده هواکُد به‌روز است.
+update_available = نسخه جدیدی منتشر شده است. برای دریافت آن، دکمه دانلود را بزنید.
+update_download = دانلود به‌روزرسانی
+update_download_start = آماده‌سازی دانلود...
+update_downloading = در حال دانلود به‌روزرسانی...
+update_progress = %1$d%% • %2$s / %3$s
+update_progress_unknown = %s دانلود شده
+update_ready = دانلود کامل شد. نسخه جدید آماده نصب است.
+update_install = نصب به‌روزرسانی
+update_allow_install = در تنظیمات اندروید اجازه نصب برنامه‌های ناشناس را به هواکُد بدهید؛ سپس دوباره «نصب به‌روزرسانی» را بزنید.
+update_no_repo = منبع دریافت به‌روزرسانی تنظیم نشده است.
+update_no_apk = نسخه جدید پیدا شد، اما فایل APK به آن پیوست نشده است.
+update_bad_checksum = بررسی صحت فایل دانلودشده ناموفق بود؛ نصب لغو شد.
+update_bad_file = فایل دانلودشده یک به‌روزرسانی معتبر برای هواکُد نیست.
+update_same_code = شماره ساخت این فایل از نسخه نصب‌شده جدیدتر نیست.
+update_failed = به‌روزرسانی ناموفق بود. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.
+update_install_missing = ابتدا فایل به‌روزرسانی را دانلود کنید.
+update_opening_installer = در حال باز کردن نصب‌کننده اندروید...
+update_install_failed = اندروید نتوانست نصب‌کننده را باز کند. دوباره تلاش کنید.
 hint_station = برای جستجوی ایستگاه تایپ کنید
 l_elev = ارتفاع (متر)
 l_lat = عرض شمالی
