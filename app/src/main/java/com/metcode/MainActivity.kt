@@ -62,6 +62,8 @@ class MainActivity : BaseActivity() {
     private var editingMinMaxWindowStartMillis: Long? = null
     private var editingMinMaxWindowEndMillis: Long? = null
     private var minMaxPageWindowKey: String? = null
+    private var lastAutoMinMaxRegionStation: String? = null
+    private var lastAutoMinMaxRegionCode: String? = null
 
     private var selectedHeight = 0.0
     private var selectedLatDeg = 0.0
@@ -944,6 +946,7 @@ class MainActivity : BaseActivity() {
         binding.tvMinMxTitle.text = Td("mm_title", "MinMax Report", "گزارش MinMax")
         binding.tvMmDayLabel.text = Td("mm_day", "Day (UTC)", "روز (UTC)")
         binding.tvMmHourLabel.text = Td("mm_hour", "Hour (UTC)", "ساعت (UTC)")
+        binding.tvMmRegionLabel.text = Td("mm_region_icao", "Provincial centre ICAO", "کد ICAO مرکز استان")
         binding.tvMmT05.text = Td("mm_t05", "Minimum report", "گزارش کمینه")
         binding.tvMmT12.text = Td("mm_t12", "Maximum report", "گزارش بیشینه")
         binding.tvMmNone.text = Td("mm_none", "Select a station to prepare a MinMax report.", "برای تهیه گزارش کمینه/بیشینه، ابتدا ایستگاه را انتخاب کنید.")
@@ -968,7 +971,7 @@ class MainActivity : BaseActivity() {
                 binding.tvMinMxOut.text = minMxCode()
             }
         }
-        for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT)) f.addTextChangedListener(w)
+        for (f in listOf(binding.etMmMaxRh, binding.etMmMinRh, binding.etMmMinT, binding.etMmMaxFf, binding.etMmMaxDd, binding.etMmMaxT, binding.etMmRegionIcao)) f.addTextChangedListener(w)
     }
 
     /** Displays the form for the UTC window that is active on the device right now. */
@@ -998,6 +1001,7 @@ class MainActivity : BaseActivity() {
             preservedMinMxCode = ""
         }
         minMaxPageWindowKey = windowKey
+        updateMinMaxRegionCodeForStation()
 
         // Keep the correct form visible even before the first SYNOP of this window is saved.
         show(binding.secMm05, isMinimum)
@@ -1025,6 +1029,25 @@ class MainActivity : BaseActivity() {
         }
         autofillMinMx(period)
         binding.tvMinMxOut.text = minMxCode()
+    }
+
+    /**
+     * Suggests the provincial-centre identifier from the selected station's province.
+     * A value entered manually is retained when the station changes; an earlier
+     * automatically-filled value is replaced with the new province's default.
+     */
+    private fun updateMinMaxRegionCodeForStation() {
+        if (lastAutoMinMaxRegionStation == selectedStationName) return
+        val index = StationData.names.indexOf(selectedStationName)
+        val suggested = StationData.provinceCenterIcao.getOrNull(index).orEmpty()
+        val current = binding.etMmRegionIcao.text.toString().trim().uppercase(Locale.US)
+        val previousWasAutomatic = lastAutoMinMaxRegionCode != null &&
+            current == lastAutoMinMaxRegionCode
+        if (current.isBlank() || previousWasAutomatic) {
+            setField(binding.etMmRegionIcao, suggested)
+        }
+        lastAutoMinMaxRegionStation = selectedStationName
+        lastAutoMinMaxRegionCode = suggested
     }
 
     private fun autoFillBox(key: String, f: EditText, value: String?) {
@@ -1096,23 +1119,24 @@ class MainActivity : BaseActivity() {
         } else {
             listOf(binding.etMmMaxT.num()?.let { SynopEncoder.groupTmax(it) } ?: "1////")
         }
-        return "$wmo ${groups.joinToString(" ")}=\nNNNN"
+        val regionIcao = binding.etMmRegionIcao.text.toString().trim().uppercase(Locale.US)
+            .takeIf { it.matches(Regex("[A-Z0-9]{4}")) }
+        val reportDay = binding.etMmDay.int()?.takeIf { it in 1..31 }
+        val reportHour = binding.etMmHour.int()?.takeIf { it in 0..23 }
+        val heading = buildList {
+            add("MMIR43")
+            regionIcao?.let { add(it) }
+            if (reportDay != null && reportHour != null) {
+                add("%02d%02d00".format(Locale.US, reportDay, reportHour))
+            }
+        }.joinToString(" ")
+        return "$heading\n$wmo ${groups.joinToString(" ")}=\nNNNN"
     }
 
     private fun saveMinMx(quiet: Boolean): Boolean {
         val period = activeMinMaxPeriod()
-        val code = minMxCode()
         val requiredTemperature = if (period.isMinimum) binding.etMmMinT.num() else binding.etMmMaxT.num()
-        if (selectedStationName.isBlank() || requiredTemperature == null || code.isBlank()) {
-            if (!quiet) Toast.makeText(this,
-                Td("mm_save_missing_temperature",
-                    "Select a station and enter the minimum or maximum temperature before saving.",
-                    "برای ذخیرهٔ گزارش، ایستگاه و مقدار دمای کمینه یا بیشینه را مشخص کنید."),
-                Toast.LENGTH_SHORT).show()
-            return false
-        }
-
-        // The MinMax observation time is fixed: 05 UTC for minimum, 12 UTC for maximum.
+        // The observation date belongs to the active UTC window; Min = 05 UTC, Max = 12 UTC.
         val source = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             timeInMillis = if (period.isMinimum) period.windowEnd.timeInMillis else period.windowStart.timeInMillis
             set(Calendar.HOUR_OF_DAY, if (period.isMinimum) 5 else 12)
@@ -1122,6 +1146,16 @@ class MainActivity : BaseActivity() {
         }
         setField(binding.etMmDay, source.get(Calendar.DAY_OF_MONTH).toString())
         setField(binding.etMmHour, source.get(Calendar.HOUR_OF_DAY).toString())
+        val code = minMxCode()
+        if (selectedStationName.isBlank() || requiredTemperature == null || code.isBlank()) {
+            if (!quiet) Toast.makeText(this,
+                Td("mm_save_missing_temperature",
+                    "Select a station and enter the minimum or maximum temperature before saving.",
+                    "برای ذخیرهٔ گزارش، ایستگاه و مقدار دمای کمینه یا بیشینه را مشخص کنید."),
+                Toast.LENGTH_SHORT).show()
+            return false
+        }
+
         val sameReportKind = editingReportKind == "minmax"
         val id = if (sameReportKind) editingReportId ?: System.currentTimeMillis() else System.currentTimeMillis()
         val snapshotVersion = if (sameReportKind) editingSnapshotVersion else 1
@@ -1130,6 +1164,7 @@ class MainActivity : BaseActivity() {
             .put("_minmaxIsMinimum", period.isMinimum)
             .put("_minmaxWindowStartMillis", period.windowStart.timeInMillis)
             .put("_minmaxWindowEndMillis", period.windowEnd.timeInMillis)
+            .put("_minmaxRegionIcao", binding.etMmRegionIcao.text.toString().trim().uppercase(Locale.US))
         ReportStore.upsert(this, Report(
             id, selectedStationName,
             source.get(Calendar.YEAR), source.get(Calendar.MONTH) + 1,
@@ -1363,6 +1398,17 @@ class MainActivity : BaseActivity() {
                     report.month = m
                     report.day = d
                     if (report.kind == "minmax") {
+                        val savedRegion = report.fields.optString(
+                            "_minmaxRegionIcao",
+                            report.fields.optString("etMmRegionIcao")
+                        ).trim().uppercase(Locale.US).takeIf { it.matches(Regex("[A-Z0-9]{4}")) }
+                        val newHeading = buildList {
+                            add("MMIR43")
+                            savedRegion?.let { add(it) }
+                            add("%02d%02d00".format(Locale.US, report.day, report.hour))
+                        }.joinToString(" ")
+                        val body = report.synop.substringAfter("\n", "")
+                        report.synop = "$newHeading\n$body"
                         if (report.fields.has("_minmaxWindowStartMillis")) {
                             report.fields.put("_minmaxWindowStartMillis", report.fields.getLong("_minmaxWindowStartMillis") + delta)
                         }
