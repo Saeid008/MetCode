@@ -93,19 +93,20 @@ object Updater {
                 file = outputFile
                 if (outputFile.exists()) outputFile.delete()
 
-                connection = URL(update.apkUrl).openConnection() as HttpURLConnection
-                connection.connectTimeout = 15000
-                connection.readTimeout = 30000
-                connection.setRequestProperty("Accept", "application/vnd.android.package-archive")
-                connection.setRequestProperty("User-Agent", "MetCode Android Updater")
-                val response = connection.responseCode
+                val downloadConnection = URL(update.apkUrl).openConnection() as HttpURLConnection
+                connection = downloadConnection
+                downloadConnection.connectTimeout = 15000
+                downloadConnection.readTimeout = 30000
+                downloadConnection.setRequestProperty("Accept", "application/vnd.android.package-archive")
+                downloadConnection.setRequestProperty("User-Agent", "MetCode Android Updater")
+                val response = downloadConnection.responseCode
                 if (response !in 200..299) throw IOException("HTTP " + response)
 
-                val total = connection.contentLength.toLong()
+                val total = downloadConnection.contentLength.toLong()
                 val digest = MessageDigest.getInstance("SHA-256")
                 var downloaded = 0L
                 var lastPercent = -1
-                connection.inputStream.use { input ->
+                downloadConnection.inputStream.use { input ->
                     outputFile.outputStream().buffered().use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
@@ -123,7 +124,7 @@ object Updater {
                         }
                     }
                 }
-                connection.disconnect()
+                downloadConnection.disconnect()
                 connection = null
 
                 if (downloaded <= 0L || !outputFile.exists() || outputFile.length() != downloaded) {
