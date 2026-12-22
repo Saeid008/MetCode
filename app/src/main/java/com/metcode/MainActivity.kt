@@ -908,6 +908,14 @@ class MainActivity : BaseActivity() {
         if (id == 3) updateMinMxPage()
     }
 
+    /** Removes the WMO suffix from a station's display name without changing its stored identity. */
+    private fun stationNameOnly(name: String): String {
+        val index = StationData.names.indexOf(name)
+        val wmo = StationData.wmo.getOrNull(index)?.takeIf { it.isNotBlank() } ?: return name
+        val suffix = " - $wmo"
+        return if (name.endsWith(suffix)) name.dropLast(suffix.length) else name
+    }
+
     /** Station values shown on the Home cards and in the header chip. */
     private fun updateInfoCards() {
         fun v(f: EditText) = f.text.toString().trim().ifEmpty { "\u2014" }
@@ -916,7 +924,7 @@ class MainActivity : BaseActivity() {
         binding.tvLon.text = v(binding.etLonE)
         binding.tvIcao.text = v(binding.etMetarCode)
         binding.tvWmo.text = v(binding.etSynopCode)
-        binding.tvStationChip.text = if (selectedStationName.isEmpty()) Td("chip_hint", "Select a station", "انتخاب ایستگاه") else selectedStationName
+        binding.tvStationChip.text = if (selectedStationName.isEmpty()) Td("chip_hint", "Select a station", "انتخاب ایستگاه") else stationNameOnly(selectedStationName)
     }
 
     /** A red border marks a box the codes cannot be built without; it goes away once the box (or its alternative) is filled. */
