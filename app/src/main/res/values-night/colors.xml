@@ -20,4 +20,10 @@
     <color name="header_start">#0B3A82</color>
     <color name="header_end">#1253A8</color>
     <color name="chip_text">#E8F0FA</color>
+
+    <color name="station_popup_bg">#142B46</color>
+    <color name="station_popup_stroke">#4F8BCB</color>
+    <color name="station_row_bg">#193553</color>
+    <color name="station_row_pressed">#28527B</color>
+    <color name="station_row_text">#E8F2FF</color>
 </resources>
