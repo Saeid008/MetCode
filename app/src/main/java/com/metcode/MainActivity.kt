@@ -111,6 +111,7 @@ class MainActivity : BaseActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         applyUiText(binding.root)
+        setupSoilMoistureLabels()
         compactStationSummaryCards()
         alignWindIndicatorLabel()
 
@@ -259,6 +260,51 @@ class MainActivity : BaseActivity() {
             }
         }
         if (v is ViewGroup) for (i in 0 until v.childCount) applyUiText(v.getChildAt(i))
+    }
+
+
+    /**
+     * Soil-moisture depth labels must stay on one line on every screen size.
+     * A shared text size is calculated from the narrowest label box so all
+     * seven labels remain visually consistent on the current device.
+     */
+    private fun setupSoilMoistureLabels() {
+        val tags = listOf("l_5cm", "l_10cm", "l_20cm", "l_30cm", "l_50cm", "l_70cm", "l_100cm")
+        val labels = tags.mapNotNull { binding.secSoilM.findViewWithTag<TextView>(it) }
+
+        labels.forEach { label ->
+            label.minLines = 1
+            label.maxLines = 1
+            label.isSingleLine = true
+            label.includeFontPadding = false
+            label.ellipsize = null
+        }
+
+        binding.secSoilM.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                binding.secSoilM.post { fitSoilMoistureLabelSize(tags) }
+            }
+        }
+        binding.secSoilM.post { fitSoilMoistureLabelSize(tags) }
+    }
+
+    private fun fitSoilMoistureLabelSize(tags: List<String>) {
+        val labels = tags.mapNotNull { binding.secSoilM.findViewWithTag<TextView>(it) }
+        if (labels.size != tags.size || labels.any { it.width <= 0 }) return
+
+        val baseSize = Style.size(this, "size_label", 13f)
+        labels.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSize) }
+
+        val availableWidth = labels.minOf {
+            (it.width - it.paddingLeft - it.paddingRight).coerceAtLeast(1)
+        }.toFloat()
+        val widestText = labels.maxOf { it.paint.measureText(it.text.toString()) }
+        if (availableWidth <= 0f || widestText <= 0f) return
+
+        // Keep a small safety margin for font-rendering differences between devices.
+        val scale = minOf(1f, availableWidth * 0.94f / widestText)
+        val fittedSize = (baseSize * scale).coerceAtLeast(8f)
+        labels.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_SP, fittedSize) }
     }
 
 
