@@ -734,10 +734,8 @@ class MainActivity : BaseActivity() {
         }
         calm(binding.etFf, binding.etDd); calm(binding.etMaxWindFf, binding.etMaxWindDd)
         calm(binding.etMaxGustFf, binding.etMaxGustDd); calm(binding.etMmMaxFf, binding.etMmMaxDd)
-        // Timestamp watermarks are long, so keep their text slightly smaller to fit.
-        for (f in listOf(binding.etT12, binding.etP1, binding.etP2, binding.etP3, binding.etR6h, binding.etR24h)) {
-            f.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_input", 14f) - 2f)
-        }
+        // T12 and the three earlier pressures have a long hint (for example "Temp 02:00 UTC"): a little smaller text so it fits
+        for (f in listOf(binding.etT12, binding.etP1, binding.etP2, binding.etP3)) f.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_input", 14f) - 2f)
         setupMinMx()
         binding.btnSaveStation.setOnClickListener { saveStation() }
         binding.navReports.setOnClickListener { showPageId(1) }
@@ -2262,8 +2260,6 @@ class MainActivity : BaseActivity() {
         val hour = binding.etHour.int()
         if (day == null || hour == null || hour !in 0..23) {
             binding.etT12.hint = boldText(T("hint_temp_utc"))
-            binding.etR6h.hint = boldText(T("hint_rain6_utc"))
-            binding.etR24h.hint = boldText(T("hint_rain24_utc"))
             for (f in listOf(binding.etP1, binding.etP2, binding.etP3)) f.hint = boldText(T("hint_utc"))
             return
         }
@@ -2271,16 +2267,6 @@ class MainActivity : BaseActivity() {
         binding.etP1.hint = boldText(fmt("fmt_qfe_utc", history.hourOf(day, hour, 1)))
         binding.etP2.hint = boldText(fmt("fmt_qfe_utc", history.hourOf(day, hour, 2)))
         binding.etP3.hint = boldText(fmt("fmt_qfe_utc", history.hourOf(day, hour, 3)))
-
-        // The 6-hour amount ends at the report time. For hourly accumulations,
-        // the six one-hour values are stamped from start+1 through the report hour.
-        val rain6Start = history.hourOf(day, hour, 6)
-        val rain6FirstHourly = (rain6Start + 1) % 24
-        binding.etR6h.hint = boldText(
-            fmt("fmt_rain6_utc", rain6Start, hour, rain6FirstHourly, hour)
-        )
-        // The 24-hour amount is a rolling period ending at this report time.
-        binding.etR24h.hint = boldText(fmt("fmt_rain24_utc", hour, hour))
         if (selectedStationName.isEmpty()) return
         val saved = ReportStore.load(this)
         fun at(back: Int): Report? {
