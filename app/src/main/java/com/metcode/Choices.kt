@@ -79,16 +79,17 @@ class StyledArrayAdapter(
     items: List<String>,
     layout: Int = R.layout.spinner_item,
     private val iconDir: String? = null,
-    private val forceLtr: Boolean = false
+    private val followAppDirection: Boolean = false
 ) : ArrayAdapter<String>(context, layout, items) {
     init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
 
     private fun styleItem(view: TextView): TextView {
         Style.styleInput(context, view)
-        if (forceLtr) {
-            view.layoutDirection = View.LAYOUT_DIRECTION_LTR
-            view.textDirection = View.TEXT_DIRECTION_LTR
-            view.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+        if (followAppDirection) {
+            val rtl = Lang.isFa(context)
+            view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            view.textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            view.gravity = Gravity.CENTER_VERTICAL or if (rtl) Gravity.RIGHT else Gravity.LEFT
             view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         }
         return view
