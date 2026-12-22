@@ -533,7 +533,7 @@ class MainActivity : BaseActivity() {
             binding.tvUpdateProgress.visibility = View.GONE
             binding.tvUpdateStatus.text = Td("update_up_to_date",
                 "You are using the latest version of MetCode.",
-                "نسخه نصب‌شده هواکُد به‌روز است.")
+                "نسخه نصب‌شده هواکد به‌روز است.")
         }
 
         override fun onUpdateAvailable(info: Updater.UpdateInfo) {
@@ -615,7 +615,7 @@ class MainActivity : BaseActivity() {
                 "bad_checksum" -> Td("update_bad_checksum", "Download verification failed. The update was cancelled.",
                     "بررسی صحت فایل دانلودشده ناموفق بود؛ نصب لغو شد.")
                 "bad_file" -> Td("update_bad_file", "The downloaded file is not a valid update for MetCode.",
-                    "فایل دانلودشده یک به‌روزرسانی معتبر برای هواکُد نیست.")
+                    "فایل دانلودشده یک به‌روزرسانی معتبر برای هواکد نیست.")
                 "same_code" -> Td("update_same_code", "This APK is not newer than the installed version.",
                     "شماره ساخت این فایل از نسخه نصب‌شده جدیدتر نیست.")
                 else -> Td("update_failed", "Update failed. Check your internet connection and try again.",
@@ -766,7 +766,7 @@ class MainActivity : BaseActivity() {
             Updater.currentVersion(this))
         binding.tvUpdateStatus.text = Td("update_status_idle",
             "Check whether a newer version of MetCode is available.",
-            "برای بررسی انتشار نسخه جدید هواکُد، دکمه زیر را بزنید.")
+            "برای بررسی انتشار نسخه جدید هواکد، دکمه زیر را بزنید.")
         binding.tvUpdateNotesTitle.text = Td("update_notes", "Release notes", "شرح تغییرات نسخه")
         binding.btnCheckUpdate.text = Td("update_check", "Check for updates", "بررسی به‌روزرسانی برنامه")
         binding.btnDownloadUpdate.text = Td("update_download", "Download update", "دانلود به‌روزرسانی")
@@ -791,7 +791,7 @@ class MainActivity : BaseActivity() {
                         "Opening the Android installer...", "در حال باز کردن نصب‌کننده اندروید...")
                     Updater.InstallResult.NEEDS_PERMISSION -> binding.tvUpdateStatus.text = Td("update_allow_install",
                         "Allow MetCode to install unknown apps in Android settings, then tap Install update again.",
-                        "در تنظیمات اندروید اجازه نصب برنامه‌های ناشناس را به هواکُد بدهید؛ سپس دوباره «نصب به‌روزرسانی» را بزنید.")
+                        "در تنظیمات اندروید اجازه نصب برنامه‌های ناشناس را به هواکد بدهید؛ سپس دوباره «نصب به‌روزرسانی» را بزنید.")
                     Updater.InstallResult.FAILED -> binding.tvUpdateStatus.text = Td("update_install_failed",
                         "Android could not open the installer. Try again.", "اندروید نتوانست نصب‌کننده را باز کند. دوباره تلاش کنید.")
                 }
