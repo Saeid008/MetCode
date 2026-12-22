@@ -40,7 +40,7 @@ class StationNameAdapter(
 
     private fun createRow(position: Int, convertView: View?, parent: ViewGroup): View {
         val row = (convertView as? TextView)
-            ?: inflater.inflate(R.layout.item_station_dropdown, parent, false) as TextView
+            ?: inflater.inflate(R.layout.spinner_dropdown_item, parent, false) as TextView
         row.text = getItem(position).orEmpty()
         return row
     }
