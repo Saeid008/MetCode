@@ -21,9 +21,4 @@
     <color name="header_end">#1976D2</color>
     <color name="chip_text">#0D47A1</color>
 
-    <color name="station_popup_bg">#EAF4FF</color>
-    <color name="station_popup_stroke">#90CAF9</color>
-    <color name="station_row_bg">#F6FAFF</color>
-    <color name="station_row_pressed">#CFE5FF</color>
-    <color name="station_row_text">#0D47A1</color>
 </resources>
