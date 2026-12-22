@@ -645,15 +645,15 @@ class MainActivity : BaseActivity() {
         fill(binding.spIX, Choices.ix)
         fill(binding.spW1, Choices.past, "past")
         fill(binding.spW2, Choices.past, "past")
-        fun plain(sp: Spinner, items: List<String>, icons: String? = null) {
+        fun plain(sp: Spinner, items: List<String>, icons: String? = null, forceLtr: Boolean = false) {
             val keep = sp.selectedItemPosition
-            sp.adapter = StyledArrayAdapter(this, items, iconDir = icons)
+            sp.adapter = StyledArrayAdapter(this, items, iconDir = icons, forceLtr = forceLtr)
             if (keep in items.indices) sp.setSelection(keep)
         }
-        plain(binding.spN, resources.getStringArray(R.array.n_values).toList(), "n")
+        plain(binding.spN, resources.getStringArray(R.array.n_values).toList(), "n", forceLtr = true)
         binding.spVisUnit.adapter = StyledArrayAdapter(this, resources.getStringArray(R.array.vis_units).toList(), R.layout.spinner_item_compact)
         binding.spVisUnit.setSelection(0)
-        for (sp in layerTypeSpinners) plain(sp, resources.getStringArray(R.array.cloud_types).toList())
+        for (sp in layerTypeSpinners) plain(sp, resources.getStringArray(R.array.cloud_types).toList(), forceLtr = true)
         fill(binding.spTotalSnow, Choices.totalSnow)
         fill(binding.spFresh, Choices.freshSnow)
     }
@@ -2288,12 +2288,12 @@ class MainActivity : BaseActivity() {
         onNChanged()
     }
 
-    /** Value choices for the layers depend on N: N=2 -> 0 1 2 / TR, N=4 -> 0 1 2 3 4 / TR, ... */
+    /** Value choices for cloud layers depend on N; TR is always the first selectable amount. */
     private fun layerOptions(n: String): List<String>? {
         val k = n.toIntOrNull()
         return when {
-            n == "TR" -> listOf("-", "0", "1", "/", "TR")
-            k != null && k in 1..8 -> listOf("-") + (0..k).map { it.toString() } + listOf("/", "TR")
+            n == "TR" -> listOf("TR", "-", "0", "1", "/")
+            k != null && k in 1..8 -> listOf("TR", "-") + (0..k).map { it.toString() } + listOf("/")
             else -> null // 0, 9 and / : layers are closed
         }
     }
@@ -2307,9 +2307,10 @@ class MainActivity : BaseActivity() {
             val sp = layerValueSpinners[i]
             val previous = spinnerText(sp)
             val list = options ?: listOf("-")
-            sp.adapter = StyledArrayAdapter(this, list)
+            sp.adapter = StyledArrayAdapter(this, list, forceLtr = true)
             val keep = list.indexOf(previous)
-            sp.setSelection(if (open && keep >= 0) keep else 0)
+            val defaultIndex = list.indexOf("-").takeIf { it >= 0 } ?: 0
+            sp.setSelection(if (open && keep >= 0) keep else defaultIndex)
             sp.isEnabled = open
             applyLayerEnable(i)
         }
