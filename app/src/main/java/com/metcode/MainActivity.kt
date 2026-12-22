@@ -645,15 +645,15 @@ class MainActivity : BaseActivity() {
         fill(binding.spIX, Choices.ix)
         fill(binding.spW1, Choices.past, "past")
         fill(binding.spW2, Choices.past, "past")
-        fun plain(sp: Spinner, items: List<String>, icons: String? = null, forceLtr: Boolean = false) {
+        fun plain(sp: Spinner, items: List<String>, icons: String? = null, followAppDirection: Boolean = false) {
             val keep = sp.selectedItemPosition
-            sp.adapter = StyledArrayAdapter(this, items, iconDir = icons, forceLtr = forceLtr)
+            sp.adapter = StyledArrayAdapter(this, items, iconDir = icons, followAppDirection = followAppDirection)
             if (keep in items.indices) sp.setSelection(keep)
         }
-        plain(binding.spN, resources.getStringArray(R.array.n_values).toList(), "n", forceLtr = true)
+        plain(binding.spN, resources.getStringArray(R.array.n_values).toList(), "n", followAppDirection = true)
         binding.spVisUnit.adapter = StyledArrayAdapter(this, resources.getStringArray(R.array.vis_units).toList(), R.layout.spinner_item_compact)
         binding.spVisUnit.setSelection(0)
-        for (sp in layerTypeSpinners) plain(sp, resources.getStringArray(R.array.cloud_types).toList(), forceLtr = true)
+        for (sp in layerTypeSpinners) plain(sp, resources.getStringArray(R.array.cloud_types).toList(), followAppDirection = true)
         fill(binding.spTotalSnow, Choices.totalSnow)
         fill(binding.spFresh, Choices.freshSnow)
     }
@@ -2307,7 +2307,7 @@ class MainActivity : BaseActivity() {
             val sp = layerValueSpinners[i]
             val previous = spinnerText(sp)
             val list = options ?: listOf("-")
-            sp.adapter = StyledArrayAdapter(this, list, forceLtr = true)
+            sp.adapter = StyledArrayAdapter(this, list, followAppDirection = true)
             val keep = list.indexOf(previous)
             val defaultIndex = list.indexOf("-").takeIf { it >= 0 } ?: 0
             sp.setSelection(if (open && keep >= 0) keep else defaultIndex)
