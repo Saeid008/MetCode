@@ -1862,10 +1862,14 @@ class MainActivity : BaseActivity() {
         val adapter = StationNameAdapter(this, displayNames)
         binding.actvStation.threshold = 1
         binding.actvStation.setAdapter(adapter)
-        binding.actvStation.setDropDownBackgroundDrawable(
-            ContextCompat.getDrawable(this, R.drawable.bg_station_dropdown_popup)
+        val stationDropDownWidth = minOf(
+            (320 * resources.displayMetrics.density).toInt(),
+            resources.displayMetrics.widthPixels - (24 * resources.displayMetrics.density).toInt()
         )
-        binding.actvStation.setDropDownVerticalOffset((4 * resources.displayMetrics.density).toInt())
+        binding.actvStation.setDropDownWidth(stationDropDownWidth)
+        binding.actvStation.setDropDownBackgroundDrawable(
+            ContextCompat.getDrawable(this, R.color.popup_bg)
+        )
         binding.actvStation.setOnClickListener {
             if (!binding.actvStation.isPopupShowing) {
                 adapter.filter.filter("") { binding.actvStation.showDropDown() }
