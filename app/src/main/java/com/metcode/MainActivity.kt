@@ -1859,8 +1859,13 @@ class MainActivity : BaseActivity() {
 
     private fun setupStation() {
         val displayNames = StationData.names.map(::stationNameOnly)
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, displayNames)
+        val adapter = StationNameAdapter(this, displayNames)
+        binding.actvStation.threshold = 1
         binding.actvStation.setAdapter(adapter)
+        binding.actvStation.setDropDownBackgroundDrawable(
+            ContextCompat.getDrawable(this, R.drawable.bg_station_dropdown_popup)
+        )
+        binding.actvStation.setDropDownVerticalOffset((4 * resources.displayMetrics.density).toInt())
         binding.actvStation.setOnClickListener { binding.actvStation.showDropDown() }
         binding.actvStation.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) binding.actvStation.showDropDown() }
         binding.actvStation.setOnItemClickListener { parent, _, position, _ ->
