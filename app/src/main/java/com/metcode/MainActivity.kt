@@ -632,7 +632,7 @@ class MainActivity : BaseActivity() {
 
     private fun setupChoices() {
         val w = minOf((320 * resources.displayMetrics.density).toInt(), resources.displayMetrics.widthPixels - (24 * resources.displayMetrics.density).toInt())
-        fun fill(sp: Spinner, items: List<Choice>, icons: String? = null, centerSelected: Boolean = false) {
+        fun fill(sp: Spinner, items: List<Choice>, icons: String? = null, centerSelected: Boolean = true) {
             sp.adapter = ChoiceAdapter(this, items, icons, centerSelected)
             sp.dropDownWidth = w
         }
@@ -653,7 +653,7 @@ class MainActivity : BaseActivity() {
             items: List<String>,
             icons: String? = null,
             followAppDirection: Boolean = false,
-            centerSelected: Boolean = false
+            centerSelected: Boolean = true
         ) {
             val keep = sp.selectedItemPosition
             sp.adapter = StyledArrayAdapter(
