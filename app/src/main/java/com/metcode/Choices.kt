@@ -89,7 +89,7 @@ class StyledArrayAdapter(
             val rtl = Lang.isFa(context)
             view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             view.textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-            view.gravity = Gravity.CENTER_VERTICAL or if (rtl) Gravity.RIGHT else Gravity.LEFT
+            view.gravity = Gravity.CENTER_VERTICAL or (if (rtl) Gravity.RIGHT else Gravity.LEFT)
             view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         }
         return view
