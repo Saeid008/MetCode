@@ -5,6 +5,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.BitmapFactory
 import android.view.View
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.SpinnerAdapter
@@ -73,18 +74,36 @@ class DirectionAdapter(context: Context) : ArrayAdapter<String>(context, R.layou
 }
 
 /** Plain text list (N, unit, cloud type...) with the app text size and font. */
-class StyledArrayAdapter(context: Context, items: List<String>, layout: Int = R.layout.spinner_item, private val iconDir: String? = null) :
-    ArrayAdapter<String>(context, layout, items) {
+class StyledArrayAdapter(
+    context: Context,
+    items: List<String>,
+    layout: Int = R.layout.spinner_item,
+    private val iconDir: String? = null,
+    private val forceLtr: Boolean = false
+) : ArrayAdapter<String>(context, layout, items) {
     init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
+
+    private fun styleItem(view: TextView): TextView {
+        Style.styleInput(context, view)
+        if (forceLtr) {
+            view.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            view.textDirection = View.TEXT_DIRECTION_LTR
+            view.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+            view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
+        }
+        return view
+    }
+
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-        Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
+        styleItem(super.getView(position, convertView, parent) as TextView)
+
     override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
         val v = super.getDropDownView(position, convertView, parent) as TextView
         if (iconDir != null) {
             v.setCompoundDrawablesRelative(Icons.get(context, iconDir, getItem(position) ?: ""), null, null, null)
             v.compoundDrawablePadding = (10 * context.resources.displayMetrics.density).toInt()
         }
-        return Style.styleInput(context, v)
+        return styleItem(v)
     }
 }
 
