@@ -30,6 +30,17 @@ private class BidirectionalDeleteInputConnection(
         return super.deleteSurroundingText(beforeLength, afterLength)
     }
 
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.N)
+    override fun deleteSurroundingTextInCodePoints(
+        beforeLength: Int,
+        afterLength: Int
+    ): Boolean {
+        if (beforeLength > 0 && afterLength == 0 && deleteFirstCharacterAtStart()) {
+            return true
+        }
+        return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+    }
+
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_DEL) {
             if (event.action == KeyEvent.ACTION_DOWN) {
