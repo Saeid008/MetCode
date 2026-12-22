@@ -632,11 +632,14 @@ class MainActivity : BaseActivity() {
 
     private fun setupChoices() {
         val w = minOf((320 * resources.displayMetrics.density).toInt(), resources.displayMetrics.widthPixels - (24 * resources.displayMetrics.density).toInt())
-        fun fill(sp: Spinner, items: List<Choice>, icons: String? = null) { sp.adapter = ChoiceAdapter(this, items, icons); sp.dropDownWidth = w }
+        fun fill(sp: Spinner, items: List<Choice>, icons: String? = null, centerSelected: Boolean = false) {
+            sp.adapter = ChoiceAdapter(this, items, icons, centerSelected)
+            sp.dropDownWidth = w
+        }
         fill(binding.spA3, Choices.a3, "a3")
         fill(binding.spE, Choices.e, "e")
         fill(binding.spEPrime, Choices.ePrime, "eprime")
-        fill(binding.spH, Choices.h)
+        fill(binding.spH, Choices.h, centerSelected = true)
         fill(binding.spWW, Choices.ww, "ww")
         fill(binding.spWW2, Choices.ww, "ww")
         fill(binding.spWW3, Choices.ww, "ww")
@@ -645,15 +648,38 @@ class MainActivity : BaseActivity() {
         fill(binding.spIX, Choices.ix)
         fill(binding.spW1, Choices.past, "past")
         fill(binding.spW2, Choices.past, "past")
-        fun plain(sp: Spinner, items: List<String>, icons: String? = null, followAppDirection: Boolean = false) {
+        fun plain(
+            sp: Spinner,
+            items: List<String>,
+            icons: String? = null,
+            followAppDirection: Boolean = false,
+            centerSelected: Boolean = false
+        ) {
             val keep = sp.selectedItemPosition
-            sp.adapter = StyledArrayAdapter(this, items, iconDir = icons, followAppDirection = followAppDirection)
+            sp.adapter = StyledArrayAdapter(
+                this, items, iconDir = icons,
+                followAppDirection = followAppDirection,
+                centerSelected = centerSelected
+            )
             if (keep in items.indices) sp.setSelection(keep)
         }
-        plain(binding.spN, resources.getStringArray(R.array.n_values).toList(), "n", followAppDirection = true)
+        plain(
+            binding.spN,
+            resources.getStringArray(R.array.n_values).toList(),
+            "n",
+            followAppDirection = true,
+            centerSelected = true
+        )
         binding.spVisUnit.adapter = StyledArrayAdapter(this, resources.getStringArray(R.array.vis_units).toList(), R.layout.spinner_item_compact)
         binding.spVisUnit.setSelection(0)
-        for (sp in layerTypeSpinners) plain(sp, resources.getStringArray(R.array.cloud_types).toList(), followAppDirection = true)
+        for (sp in layerTypeSpinners) {
+            plain(
+                sp,
+                resources.getStringArray(R.array.cloud_types).toList(),
+                followAppDirection = true,
+                centerSelected = true
+            )
+        }
         fill(binding.spTotalSnow, Choices.totalSnow)
         fill(binding.spFresh, Choices.freshSnow)
     }
@@ -2307,7 +2333,11 @@ class MainActivity : BaseActivity() {
             val sp = layerValueSpinners[i]
             val previous = spinnerText(sp)
             val list = options ?: listOf("-")
-            sp.adapter = StyledArrayAdapter(this, list, iconDir = "n", followAppDirection = true)
+            sp.adapter = StyledArrayAdapter(
+                this, list, iconDir = "n",
+                followAppDirection = true,
+                centerSelected = true
+            )
             val keep = list.indexOf(previous)
             val defaultIndex = list.indexOf("-").takeIf { it >= 0 } ?: 0
             sp.setSelection(if (open && keep >= 0) keep else defaultIndex)
@@ -2397,7 +2427,7 @@ class MainActivity : BaseActivity() {
         val items = nhOptions()
         if (items != nhItems) {
             nhItems = items
-            binding.spNh.adapter = StyledArrayAdapter(this, items)
+            binding.spNh.adapter = StyledArrayAdapter(this, items, centerSelected = true)
             lastAutoNh = ""
         }
         val current = spinnerText(binding.spNh)
