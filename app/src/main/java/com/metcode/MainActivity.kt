@@ -1866,8 +1866,16 @@ class MainActivity : BaseActivity() {
             ContextCompat.getDrawable(this, R.drawable.bg_station_dropdown_popup)
         )
         binding.actvStation.setDropDownVerticalOffset((4 * resources.displayMetrics.density).toInt())
-        binding.actvStation.setOnClickListener { binding.actvStation.showDropDown() }
-        binding.actvStation.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) binding.actvStation.showDropDown() }
+        binding.actvStation.setOnClickListener {
+            if (!binding.actvStation.isPopupShowing) {
+                adapter.filter.filter("") { binding.actvStation.showDropDown() }
+            }
+        }
+        binding.actvStation.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !binding.actvStation.isPopupShowing) {
+                adapter.filter.filter("") { binding.actvStation.showDropDown() }
+            }
+        }
         binding.actvStation.setOnItemClickListener { parent, _, position, _ ->
             val displayName = parent.getItemAtPosition(position) as String
             val stationIndex = displayNames.indexOf(displayName)
