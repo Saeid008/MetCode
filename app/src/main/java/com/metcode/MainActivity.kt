@@ -1200,6 +1200,12 @@ class MainActivity : BaseActivity() {
             if (isMinimum) binding.etMmMinT else binding.etMmMaxT,
             (if (isMinimum) binding.etMmMinT else binding.etMmMaxT).num() == null
         )
+
+        // The minimum report also requires both humidity values and the maximum wind group.
+        req(binding.etMmMaxRh, isMinimum && binding.etMmMaxRh.num() == null)
+        req(binding.etMmMinRh, isMinimum && binding.etMmMinRh.num() == null)
+        req(binding.etMmMaxFf, isMinimum && binding.etMmMaxFf.num() == null)
+        req(binding.etMmMaxDd, isMinimum && binding.etMmMaxDd.int() == null)
     }
 
     /** Builds only the code groups belonging to the currently selected Min or Max report. */
