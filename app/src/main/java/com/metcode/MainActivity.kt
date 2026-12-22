@@ -2288,12 +2288,12 @@ class MainActivity : BaseActivity() {
         onNChanged()
     }
 
-    /** Value choices for cloud layers depend on N; TR is always the first selectable amount. */
+    /** Value choices for cloud layers depend on N; "-" (no entry) comes before TR. */
     private fun layerOptions(n: String): List<String>? {
         val k = n.toIntOrNull()
         return when {
-            n == "TR" -> listOf("TR", "-", "0", "1", "/")
-            k != null && k in 1..8 -> listOf("TR", "-") + (0..k).map { it.toString() } + listOf("/")
+            n == "TR" -> listOf("-", "TR", "0", "1", "/")
+            k != null && k in 1..8 -> listOf("-", "TR") + (0..k).map { it.toString() } + listOf("/")
             else -> null // 0, 9 and / : layers are closed
         }
     }
