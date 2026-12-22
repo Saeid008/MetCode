@@ -254,9 +254,9 @@ class MainActivity : BaseActivity() {
             when {
                 v is EditText -> {
                     Style.styleInput(this, v)
-                    // Keep numeric and coded entries LTR so the cursor ends at the
-                    // visual right edge and Backspace removes the preceding digit.
-                    // Station-name search remains in the current app language direction.
+                    // Keep numeric and coded entries LTR. Their custom input connection
+                    // also makes Backspace remove the first character when the cursor is
+                    // at the visual left edge; station-name search keeps its normal direction.
                     if (v.id != R.id.actvStation) v.textDirection = View.TEXT_DIRECTION_LTR
                 }
                 tag != null && tag.startsWith("g_") -> { v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_title", 14f)); Style.font(this, v) }
