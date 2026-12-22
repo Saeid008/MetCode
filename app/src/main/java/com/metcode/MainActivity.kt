@@ -1604,7 +1604,7 @@ class MainActivity : BaseActivity() {
     private fun loadStationForReport(name: String) {
         val changed = selectedStationName != name
         selectedStationName = name
-        binding.actvStation.setText(name, false)
+        binding.actvStation.setText(stationNameOnly(name), false)
         val index = StationData.names.indexOf(name)
         if (changed && index >= 0) {
             selectedHeight = StationData.heightsM[index]
@@ -1765,7 +1765,7 @@ class MainActivity : BaseActivity() {
         val name = p.getString("name", "") ?: ""
         if (name.isEmpty()) return
         selectedStationName = name
-        binding.actvStation.setText(name, false)
+        binding.actvStation.setText(stationNameOnly(name), false)
         binding.etHeight.setText(p.getString("height", ""))
         binding.etLatN.setText(p.getString("lat", ""))
         binding.etLonE.setText(p.getString("lon", ""))
@@ -1858,12 +1858,16 @@ class MainActivity : BaseActivity() {
     // ------------------------------------------------------------------ station
 
     private fun setupStation() {
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, StationData.names)
+        val displayNames = StationData.names.map(::stationNameOnly)
+        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, displayNames)
         binding.actvStation.setAdapter(adapter)
         binding.actvStation.setOnClickListener { binding.actvStation.showDropDown() }
         binding.actvStation.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) binding.actvStation.showDropDown() }
         binding.actvStation.setOnItemClickListener { parent, _, position, _ ->
-            val name = parent.getItemAtPosition(position) as String
+            val displayName = parent.getItemAtPosition(position) as String
+            val stationIndex = displayNames.indexOf(displayName)
+            if (stationIndex < 0) return@setOnItemClickListener
+            val name = StationData.names[stationIndex]
             loadStationForReport(name)
             autofillFromHistory()
             handle(Trigger.BAR)
