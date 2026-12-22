@@ -8,6 +8,10 @@
         <item name="colorPrimaryVariant">@color/primary_dark</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSecondary">@color/accent</item>
+        <!-- Hide Android floating cursor/selection handles; keep the normal text caret visible. -->
+        <item name="android:textSelectHandle">@null</item>
+        <item name="android:textSelectHandleLeft">@null</item>
+        <item name="android:textSelectHandleRight">@null</item>
         <item name="android:statusBarColor">@color/primary_dark</item>
         <item name="android:windowBackground">@color/screen_bottom</item>
         <item name="android:textColorPrimary">@color/text_dark</item>
