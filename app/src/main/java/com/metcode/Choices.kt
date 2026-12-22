@@ -19,8 +19,12 @@ class Choice(val code: String, val desc: String, val label: String = code) {
 }
 
 /** Closed spinner shows only the code; the open list shows "code - description" in the app language. */
-class ChoiceAdapter(context: Context, items: List<Choice>, private val iconDir: String? = null) :
-    ArrayAdapter<Choice>(context, R.layout.spinner_item, items) {
+class ChoiceAdapter(
+    context: Context,
+    items: List<Choice>,
+    private val iconDir: String? = null,
+    private val centerSelected: Boolean = false
+) : ArrayAdapter<Choice>(context, R.layout.spinner_item, items) {
 
     init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
 
@@ -39,8 +43,14 @@ class ChoiceAdapter(context: Context, items: List<Choice>, private val iconDir: 
         return Style.styleInput(context, v)
     }
 
-    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-        Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
+    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+        val v = Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
+        if (centerSelected) {
+            v.gravity = Gravity.CENTER
+            v.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
+        return v
+    }
 }
 
 /** Small pictures for the lists of a3, ww, W1 and W2: assets/icons/a3/0.png, assets/icons/ww/00.png, assets/icons/past/0.png ("/" is slash.png). */
@@ -79,24 +89,28 @@ class StyledArrayAdapter(
     items: List<String>,
     layout: Int = R.layout.spinner_item,
     private val iconDir: String? = null,
-    private val followAppDirection: Boolean = false
+    private val followAppDirection: Boolean = false,
+    private val centerSelected: Boolean = false
 ) : ArrayAdapter<String>(context, layout, items) {
     init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
 
-    private fun styleItem(view: TextView): TextView {
+    private fun styleItem(view: TextView, center: Boolean = false): TextView {
         Style.styleInput(context, view)
         if (followAppDirection) {
             val rtl = Lang.isFa(context)
             view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             view.textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-            view.gravity = Gravity.CENTER_VERTICAL or (if (rtl) Gravity.RIGHT else Gravity.LEFT)
-            view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
+            view.gravity = if (center) Gravity.CENTER else Gravity.CENTER_VERTICAL or (if (rtl) Gravity.RIGHT else Gravity.LEFT)
+            view.textAlignment = if (center) View.TEXT_ALIGNMENT_CENTER else View.TEXT_ALIGNMENT_GRAVITY
+        } else if (center) {
+            view.gravity = Gravity.CENTER
+            view.textAlignment = View.TEXT_ALIGNMENT_CENTER
         }
         return view
     }
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-        styleItem(super.getView(position, convertView, parent) as TextView)
+        styleItem(super.getView(position, convertView, parent) as TextView, centerSelected)
 
     override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
         val v = super.getDropDownView(position, convertView, parent) as TextView
