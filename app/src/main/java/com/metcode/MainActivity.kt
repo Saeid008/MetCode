@@ -2307,7 +2307,7 @@ class MainActivity : BaseActivity() {
             val sp = layerValueSpinners[i]
             val previous = spinnerText(sp)
             val list = options ?: listOf("-")
-            sp.adapter = StyledArrayAdapter(this, list, followAppDirection = true)
+            sp.adapter = StyledArrayAdapter(this, list, iconDir = "n", followAppDirection = true)
             val keep = list.indexOf(previous)
             val defaultIndex = list.indexOf("-").takeIf { it >= 0 } ?: 0
             sp.setSelection(if (open && keep >= 0) keep else defaultIndex)
