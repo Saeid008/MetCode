@@ -252,7 +252,13 @@ class MainActivity : BaseActivity() {
         }
         if (v is TextView) {
             when {
-                v is EditText -> Style.styleInput(this, v)
+                v is EditText -> {
+                    Style.styleInput(this, v)
+                    // Keep numeric and coded entries LTR so the cursor ends at the
+                    // visual right edge and Backspace removes the preceding digit.
+                    // Station-name search remains in the current app language direction.
+                    if (v.id != R.id.actvStation) v.textDirection = View.TEXT_DIRECTION_LTR
+                }
                 tag != null && tag.startsWith("g_") -> { v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_title", 14f)); Style.font(this, v) }
                 tag != null && tag.startsWith("l_") -> { val labelSize = if (tag == "l_iw" && !Lang.isFa(this)) 10f else Style.size(this, "size_label", 12f); v.setTextSize(TypedValue.COMPLEX_UNIT_SP, labelSize); Style.font(this, v) }
                 tag == "menu" -> { v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_menu", 16f)); Style.font(this, v) }
