@@ -868,6 +868,8 @@ class MainActivity : BaseActivity() {
         req(binding.etR1h, binding.secRainGroup.visibility == View.VISIBLE && shown(binding.etR1h) && blank(binding.etR1h))
         req(binding.etR6h, binding.secRainGroup.visibility == View.VISIBLE && shown(binding.etR6h) && blank(binding.etR6h))
         req(binding.etR24h, binding.secRain24Group.visibility == View.VISIBLE && blank(binding.etR24h))
+        // horizontal visibility
+        req(binding.etVis, binding.etVis.num() == null)
         // temperature: T12, dry bulb, and wet bulb or humidity
         req(binding.etT12, blank(binding.etT12))
         req(binding.etDry, blank(binding.etDry))
