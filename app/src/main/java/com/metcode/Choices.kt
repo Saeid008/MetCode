@@ -23,7 +23,7 @@ class ChoiceAdapter(
     context: Context,
     items: List<Choice>,
     private val iconDir: String? = null,
-    private val centerSelected: Boolean = false
+    private val centerSelected: Boolean = true
 ) : ArrayAdapter<Choice>(context, R.layout.spinner_item, items) {
 
     init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
@@ -74,8 +74,12 @@ class DirectionAdapter(context: Context) : ArrayAdapter<String>(context, R.layou
     companion object {
         fun items(): List<String> = (0..36).map { "%03d".format(it * 10) } + listOf("099", "/")
     }
-    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-        Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
+    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+        val v = Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
+        v.gravity = Gravity.CENTER
+        v.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        return v
+    }
     override fun getFilter(): Filter = object : Filter() {
         override fun performFiltering(constraint: CharSequence?) = FilterResults().apply { val all = items(); values = all; count = all.size }
         override fun publishResults(constraint: CharSequence?, results: FilterResults?) { notifyDataSetChanged() }
@@ -90,7 +94,7 @@ class StyledArrayAdapter(
     layout: Int = R.layout.spinner_item,
     private val iconDir: String? = null,
     private val followAppDirection: Boolean = false,
-    private val centerSelected: Boolean = false
+    private val centerSelected: Boolean = true
 ) : ArrayAdapter<String>(context, layout, items) {
     init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
 
@@ -133,7 +137,10 @@ class SpecialAdapter(context: Context, private val all: List<Choice>) :
         v.isSingleLine = false
         v.maxLines = 4
         v.ellipsize = null
-        return Style.styleInput(context, v)
+        Style.styleInput(context, v)
+        v.gravity = Gravity.CENTER
+        v.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        return v
     }
 
     override fun getFilter(): Filter = object : Filter() {
@@ -238,7 +245,10 @@ class HeightAdapter(context: Context) : ArrayAdapter<Pair<Int, Int>>(context, R.
         val (code, m) = getItem(position)!!
         v.text = if (code == 0) "00 \u2014 < 30 m" else "%02d \u2014 %d m".format(code, m)
         v.isSingleLine = true
-        return Style.styleInput(context, v)
+        Style.styleInput(context, v)
+        v.gravity = Gravity.CENTER
+        v.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        return v
     }
 
     override fun getFilter(): Filter = object : Filter() {
