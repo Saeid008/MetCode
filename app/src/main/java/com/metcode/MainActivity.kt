@@ -766,7 +766,9 @@ class MainActivity : BaseActivity() {
             binding.root.getWindowVisibleDisplayFrame(r)
             val screen = binding.root.rootView.height
             val keyboardOpen = screen - r.bottom > screen * 0.15
-            binding.bottomNav.visibility = if (keyboardOpen) View.INVISIBLE else View.VISIBLE
+                        // Collapse the navigation bar while the keyboard is open.
+            // INVISIBLE would keep its height and leave an empty gap above the IME.
+            binding.bottomNav.visibility = if (keyboardOpen) View.GONE else View.VISIBLE
         }
         binding.spNh.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
