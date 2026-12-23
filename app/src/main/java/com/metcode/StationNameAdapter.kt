@@ -24,11 +24,15 @@ class StationNameAdapter(
     private val allNames = stationNames.toList()
 
     @Volatile
-    private var visibleNames: List<String> = allNames
+    private var visibleEntries: List<IndexedValue<String>> =
+        allNames.mapIndexed { index, name -> IndexedValue(index, name) }
 
-    override fun getCount(): Int = visibleNames.size
+    override fun getCount(): Int = visibleEntries.size
 
-    override fun getItem(position: Int): String? = visibleNames.getOrNull(position)
+    override fun getItem(position: Int): String? = visibleEntries.getOrNull(position)?.value
+
+    /** Returns the record index in the original StationData order after filtering. */
+    fun sourceIndexAt(position: Int): Int? = visibleEntries.getOrNull(position)?.index
 
     override fun getItemId(position: Int): Long = position.toLong()
 
@@ -49,12 +53,8 @@ class StationNameAdapter(
 
     private val stationFilter = object : Filter() {
         override fun performFiltering(constraint: CharSequence?): FilterResults {
-            val query = normalize(constraint?.toString().orEmpty())
-            val matches = if (query.isEmpty()) {
-                allNames
-            } else {
-                allNames.filter { normalize(it).contains(query) }
-            }
+            val matches = matchingIndices(constraint?.toString().orEmpty(), allNames)
+                .map { index -> IndexedValue(index, allNames[index]) }
             return FilterResults().apply {
                 values = matches
                 count = matches.size
@@ -63,7 +63,7 @@ class StationNameAdapter(
 
         override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
             @Suppress("UNCHECKED_CAST")
-            visibleNames = results?.values as? List<String> ?: emptyList()
+            visibleEntries = results?.values as? List<IndexedValue<String>> ?: emptyList()
             notifyDataSetChanged()
         }
 
@@ -71,15 +71,25 @@ class StationNameAdapter(
             resultValue as? String ?: ""
     }
 
-    private fun normalize(value: String): String {
-        return Normalizer.normalize(value, Normalizer.Form.NFD)
-            .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
-            .replace('ي', 'ی')
-            .replace('ك', 'ک')
-            .replace('\u0640', ' ')
-            .replace("\u200C", "")
-            .trim()
-            .replace(Regex("\\s+"), " ")
-            .lowercase(Locale.ROOT)
+    companion object {
+        /** Stable source indices keep duplicate display names bound to their own station records. */
+        fun matchingIndices(query: String, stationNames: List<String>): List<Int> {
+            val normalizedQuery = normalize(query)
+            return stationNames.indices.filter { index ->
+                normalizedQuery.isEmpty() || normalize(stationNames[index]).contains(normalizedQuery)
+            }
+        }
+
+        private fun normalize(value: String): String {
+            return Normalizer.normalize(value, Normalizer.Form.NFD)
+                .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+                .replace('ي', 'ی')
+                .replace('ك', 'ک')
+                .replace('ـ', ' ')
+                .replace("\u200C", "")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+                .lowercase(Locale.ROOT)
+        }
     }
 }

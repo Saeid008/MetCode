@@ -104,9 +104,10 @@ class LanguageActivity : BaseActivity() {
             background = null
             minHeight = dp(48)
             isSingleLine = true
-            textSize = 15f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setTypeface(typeface, Typeface.NORMAL)
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#CCFFFFFF"))
+            setHintTextColor(Color.WHITE)
             threshold = 1
             dropDownHeight = ViewGroup.LayoutParams.WRAP_CONTENT
             setDropDownBackgroundDrawable(ContextCompat.getDrawable(this@LanguageActivity, R.color.popup_bg))
@@ -138,8 +139,7 @@ class LanguageActivity : BaseActivity() {
         })
         col.addView(stationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val displayNames = StationData.names.map(::stationNameOnly)
-        stationAdapter = StationNameAdapter(this, displayNames)
+        stationAdapter = StationNameAdapter(this, stationDisplayNames())
         stationField.setAdapter(stationAdapter)
         stationField.setDropDownWidth(minOf(
             dp(320),
@@ -160,22 +160,18 @@ class LanguageActivity : BaseActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
                 val current = s?.toString().orEmpty()
-                if (selectedStationName != null && current != stationNameOnly(selectedStationName!!)) {
+                if (selectedStationName != null && current != selectedStationDisplayName()) {
                     selectedStationName = null
                 }
             }
         })
-        stationField.onItemClickListener = AdapterView.OnItemClickListener { parent, _, position, _ ->
-            val displayName = parent.getItemAtPosition(position) as? String ?: return@OnItemClickListener
-            val stationIndex = displayNames.indexOf(displayName)
-            if (stationIndex >= 0) setSelectedStation(StationData.names[stationIndex], displayName)
+        stationField.onItemClickListener = AdapterView.OnItemClickListener { _, _, position, _ ->
+            val stationIndex = stationAdapter.sourceIndexAt(position) ?: return@OnItemClickListener
+            setSelectedStation(StationData.names[stationIndex])
         }
-        val savedStation = getSharedPreferences("metcode_station", MODE_PRIVATE).getString("name", "").orEmpty()
-        if (savedStation.isNotBlank()) {
-            selectedStationName = savedStation
-            stationField.setText(stationNameOnly(savedStation), false)
+        stationLocator = StationLocationPicker(this, { selected }) { name ->
+            setSelectedStation(name)
         }
-        stationLocator = StationLocationPicker(this, { selected }, ::setSelectedStation)
         gpsButton.setOnClickListener { stationLocator.request() }
 
         col.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
@@ -223,6 +219,14 @@ class LanguageActivity : BaseActivity() {
             stationField.textDirection = if (fa) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
             stationField.hint = stationText("hint_station")
             stationField.contentDescription = stationText("hint_station")
+            stationField.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            stationAdapter = StationNameAdapter(this, stationDisplayNames())
+            stationField.setAdapter(stationAdapter)
+            if (selectedStationName != null) {
+                stationField.setText(selectedStationDisplayName(), false)
+            } else {
+                stationField.text.clear()
+            }
             gpsButton.contentDescription = stationText("gps_button_description")
             for ((code, c) in cards) {
                 val on = code == selected
@@ -237,10 +241,23 @@ class LanguageActivity : BaseActivity() {
         renderer()
     }
 
-    private fun setSelectedStation(name: String, displayName: String = stationNameOnly(name)) {
+    private fun setSelectedStation(name: String) {
         selectedStationName = name
-        stationField.setText(displayName, false)
+        stationField.setText(selectedStationDisplayName(), false)
     }
+
+    private fun stationDisplayNames(): List<String> = StationData.names.indices.map { index ->
+        stationDisplayName(index, selected)
+    }
+
+    private fun selectedStationDisplayName(): String {
+        val index = StationData.names.indexOf(selectedStationName)
+        return if (index >= 0) stationDisplayName(index, selected) else selectedStationName.orEmpty()
+    }
+
+    private fun stationDisplayName(index: Int, language: String): String =
+        if (language == "fa") stationNameOnly(StationData.names[index])
+        else StationEnglishNames.byWmo[StationData.wmo[index]].orEmpty()
 
     private fun saveSelectedStation() {
         val name = selectedStationName ?: return
@@ -264,7 +281,7 @@ class LanguageActivity : BaseActivity() {
     }
 
     private fun stationText(key: String): String = when (key) {
-        "hint_station" -> if (selected == "fa") "برای جستجوی ایستگاه تایپ کنید" else "Type to search for a station"
+        "hint_station" -> if (selected == "fa") "انتخاب ایستگاه" else "Select station"
         "gps_button_description" -> if (selected == "fa") "یافتن نزدیک‌ترین ایستگاه با GPS" else "Find nearest station using GPS"
         else -> key
     }
