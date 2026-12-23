@@ -1991,19 +1991,33 @@ class MainActivity : BaseActivity() {
         bestGpsLocation = null
         Toast.makeText(this, T("gps_searching"), Toast.LENGTH_SHORT).show()
 
-        val listener = LocationListener { location ->
-            val previousBest = bestGpsLocation
-            if (location.accuracy > 0f &&
-                (previousBest == null || location.accuracy < previousBest.accuracy)
-            ) {
-                bestGpsLocation = Location(location)
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                val previousBest = bestGpsLocation
+                if (location.accuracy > 0f &&
+                    (previousBest == null || location.accuracy < previousBest.accuracy)
+                ) {
+                    bestGpsLocation = Location(location)
+                }
+
+                // Use a fresh fix immediately when it is sufficiently accurate.
+                if (location.accuracy > 0f && location.accuracy <= 75f) {
+                    val acceptedLocation = Location(location)
+                    stopGpsUpdates()
+                    showNearestStation(acceptedLocation)
+                }
             }
 
-            // Use a fresh fix immediately when it is sufficiently accurate.
-            if (location.accuracy > 0f && location.accuracy <= 75f) {
-                val acceptedLocation = Location(location)
-                stopGpsUpdates()
-                showNearestStation(acceptedLocation)
+            @Suppress("DEPRECATION")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+            override fun onProviderEnabled(provider: String) = Unit
+
+            override fun onProviderDisabled(provider: String) {
+                if (provider == LocationManager.GPS_PROVIDER) {
+                    stopGpsUpdates()
+                    Toast.makeText(this@MainActivity, T("gps_location_disabled_message"), Toast.LENGTH_LONG).show()
+                }
             }
         }
         gpsLocationListener = listener
