@@ -69,6 +69,7 @@ gps_continue = ادامه
 gps_cancel = انصراف
 gps_permission_denied = اجازهٔ موقعیت دقیق داده نشد. برای استفاده از GPS باید این مجوز را فعال کنید.
 gps_location_disabled_title = GPS خاموش است
+gps_not_supported = این دستگاه از مکان‌یابی GPS پشتیبانی نمی‌کند؛ می‌توانید ایستگاه را دستی انتخاب کنید.
 gps_location_disabled_message = برای پیدا کردن نزدیک‌ترین ایستگاه، GPS گوشی را روشن کنید.
 gps_open_settings = باز کردن تنظیمات
 gps_searching = در حال دریافت موقعیت از GPS...
