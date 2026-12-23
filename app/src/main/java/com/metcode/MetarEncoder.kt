@@ -125,7 +125,7 @@ object MetarEncoder {
             heightM == null || heightM < 0 -> "///"
             heightM <= 3000 -> "%03d".format((heightM / 30).coerceAtMost(100))
             else -> {
-                val heightFt = heightM.toLong() * 1000L / 3048L
+                val heightFt = heightM.toLong() * 10_000L / 3048L
                 val thousandsOfFeet = (heightFt / 1000L).toInt().coerceAtLeast(10)
                 "%03d".format(thousandsOfFeet * 10)
             }
