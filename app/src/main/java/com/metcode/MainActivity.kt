@@ -2249,43 +2249,15 @@ class MainActivity : BaseActivity() {
 
     /** Compares the location with the offline station list and applies city/rural radius rules. */
     private fun showNearestStation(location: Location) {
-        val nearestIndex = StationData.names.indices.minByOrNull { index ->
-            stationDistanceKm(
-                location.latitude,
-                location.longitude,
-                StationData.latN[index],
-                StationData.lonE[index]
-            )
-        }
-        if (nearestIndex == null) {
+        val suggestion = StationLocationMath.find(location)
+        if (suggestion == null) {
             Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
             return
         }
 
-        val stationName = StationData.names[nearestIndex]
-        val distanceKm = stationDistanceKm(
-            location.latitude,
-            location.longitude,
-            StationData.latN[nearestIndex],
-            StationData.lonE[nearestIndex]
-        )
-
-        // Within 25 km of a provincial meteorological centre, use the metropolitan radius.
-        // Elsewhere, including ordinary towns and rural areas, use 10 km.
-        val provincialCenters = StationData.provinceCenterIcao.distinct()
-            .filter { it.isNotBlank() }
-            .map { StationData.icao.indexOf(it) }
-            .filter { it >= 0 }
-        val nearestCenterDistanceKm = provincialCenters.minOfOrNull { centerIndex ->
-            stationDistanceKm(
-                location.latitude,
-                location.longitude,
-                StationData.latN[centerIndex],
-                StationData.lonE[centerIndex]
-            )
-        } ?: Double.POSITIVE_INFINITY
-        val allowedRadiusKm = if (nearestCenterDistanceKm <= 25.0) 25.0 else 10.0
-
+        val stationName = StationData.names[suggestion.stationIndex]
+        val distanceKm = suggestion.distanceKm
+        val allowedRadiusKm = suggestion.allowedRadiusKm
         val distanceText = String.format(Locale.US, "%.1f", distanceKm)
         val radiusText = String.format(Locale.US, "%.0f", allowedRadiusKm)
         val withinRadius = distanceKm <= allowedRadiusKm
@@ -2318,26 +2290,6 @@ class MainActivity : BaseActivity() {
         }
         dialog.setNegativeButton(T("gps_cancel"), null)
         dialog.show()
-    }
-
-    /** Great-circle distance using the Haversine formula; all calculations stay on-device. */
-    private fun stationDistanceKm(
-        latitude1: Double,
-        longitude1: Double,
-        latitude2: Double,
-        longitude2: Double
-    ): Double {
-        val earthRadiusKm = 6371.0088
-        val latDelta = Math.toRadians(latitude2 - latitude1)
-        val lonDelta = Math.toRadians(longitude2 - longitude1)
-        val a = kotlin.math.sin(latDelta / 2) * kotlin.math.sin(latDelta / 2) +
-            kotlin.math.cos(Math.toRadians(latitude1)) *
-            kotlin.math.cos(Math.toRadians(latitude2)) *
-            kotlin.math.sin(lonDelta / 2) * kotlin.math.sin(lonDelta / 2)
-        return earthRadiusKm * 2 * kotlin.math.atan2(
-            kotlin.math.sqrt(a.coerceIn(0.0, 1.0)),
-            kotlin.math.sqrt((1.0 - a).coerceIn(0.0, 1.0))
-        )
     }
 
     // ------------------------------------------------ live ("online") calculation

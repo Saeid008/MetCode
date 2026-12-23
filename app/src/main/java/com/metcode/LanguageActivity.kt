@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Resources
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
@@ -12,10 +13,12 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 
 /**
  * First launch only: choose the app language. The phone language is preselected (like Telegram), tapping the other
@@ -25,6 +28,12 @@ class LanguageActivity : BaseActivity() {
 
     private var selected = "en"
     private var renderer: () -> Unit = {}
+    private var selectedStationName: String? = null
+    private lateinit var stationRow: LinearLayout
+    private lateinit var stationField: BidirectionalDeleteAutoCompleteTextView
+    private lateinit var gpsButton: ImageView
+    private lateinit var stationAdapter: StationNameAdapter
+    private lateinit var stationLocator: StationLocationPicker
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,7 +44,13 @@ class LanguageActivity : BaseActivity() {
         fun dp(x: Int) = (x * d).toInt()
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
         val blue = Color.parseColor("#1565C0")
+        fun glassBackground(isSelected: Boolean, radiusDp: Int = 18) = GradientDrawable().apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(Color.parseColor(if (isSelected) "#40FFFFFF" else "#1FFFFFFF"))
+            setStroke(dp(2), if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF"))
+        }
 
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val root = FrameLayout(this)
         val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         bg.setImageDrawable(SplashPhoto.background(this))
@@ -49,7 +64,7 @@ class LanguageActivity : BaseActivity() {
 
         val title = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f); setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
         }
         col.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         val rule = View(this).apply { background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(Color.parseColor("#FFC107")) } }
@@ -58,11 +73,14 @@ class LanguageActivity : BaseActivity() {
         // one language card: ring or filled check on the start side, the language name next to it
         val cards = HashMap<String, Triple<LinearLayout, TextView, TextView>>()
         fun option(label: String, code: String) {
-            val tick = TextView(this).apply { text = "\u2713"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD) }
+            val tick = TextView(this).apply { text = "\u2713"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD) }
             val name = TextView(this).apply { text = label; setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f); setTextColor(Color.WHITE) }
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(20), dp(18), dp(20), dp(18))
+                isClickable = true
+                isFocusable = true
+                contentDescription = if (code == "fa") "فارسی" else "English"
                 setOnClickListener { selected = code; renderer() }
             }
             row.addView(tick, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(16) })
@@ -73,38 +91,142 @@ class LanguageActivity : BaseActivity() {
         option("English", "en")
         option("\u0641\u0627\u0631\u0633\u06CC", "fa")
 
+        stationRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = glassBackground(isSelected = false)
+        }
+        stationField = BidirectionalDeleteAutoCompleteTextView(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(8), 0, dp(8), 0)
+            background = null
+            minHeight = dp(48)
+            isSingleLine = true
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#CCFFFFFF"))
+            threshold = 1
+            dropDownHeight = ViewGroup.LayoutParams.WRAP_CONTENT
+            setDropDownBackgroundDrawable(ContextCompat.getDrawable(this@LanguageActivity, R.color.popup_bg))
+            contentDescription = stationText("hint_station")
+        }
+        stationRow.addView(stationField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            setMargins(dp(3), 0, dp(3), 0)
+        })
+        gpsButton = ImageView(this).apply {
+            setImageResource(R.drawable.ic_pin)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@LanguageActivity, R.color.primary))
+            val mask = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.WHITE)
+            }
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#55FFFFFF")),
+                glassBackground(isSelected = false, radiusDp = 14),
+                mask
+            )
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            contentDescription = stationText("gps_button_description")
+            isClickable = true
+            isFocusable = true
+        }
+        stationRow.addView(gpsButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            marginStart = dp(6)
+        })
+        col.addView(stationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val displayNames = StationData.names.map(::stationNameOnly)
+        stationAdapter = StationNameAdapter(this, displayNames)
+        stationField.setAdapter(stationAdapter)
+        stationField.setDropDownWidth(minOf(
+            dp(320),
+            resources.displayMetrics.widthPixels - dp(48)
+        ))
+        stationField.setOnClickListener {
+            if (!stationField.isPopupShowing) {
+                stationAdapter.filter.filter("") { stationField.showDropDown() }
+            }
+        }
+        stationField.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !stationField.isPopupShowing) {
+                stationAdapter.filter.filter("") { stationField.showDropDown() }
+            }
+        }
+        stationField.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val current = s?.toString().orEmpty()
+                if (selectedStationName != null && current != stationNameOnly(selectedStationName!!)) {
+                    selectedStationName = null
+                }
+            }
+        })
+        stationField.onItemClickListener = AdapterView.OnItemClickListener { parent, _, position, _ ->
+            val displayName = parent.getItemAtPosition(position) as? String ?: return@OnItemClickListener
+            val stationIndex = displayNames.indexOf(displayName)
+            if (stationIndex >= 0) setSelectedStation(StationData.names[stationIndex], displayName)
+        }
+        val savedStation = getSharedPreferences("metcode_station", MODE_PRIVATE).getString("name", "").orEmpty()
+        if (savedStation.isNotBlank()) {
+            selectedStationName = savedStation
+            stationField.setText(stationNameOnly(savedStation), false)
+        }
+        stationLocator = StationLocationPicker(this, { selected }, ::setSelectedStation)
+        gpsButton.setOnClickListener { stationLocator.request() }
+
         col.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
 
         // Continue: blue gradient pill with a ripple
         val go = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
             val pill = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(blue, Color.parseColor("#42A5F5"))).apply { cornerRadius = dp(30).toFloat() }
             background = RippleDrawable(ColorStateList.valueOf(Color.parseColor("#55FFFFFF")), pill, null)
             elevation = dp(6).toFloat()
             isClickable = true
-            setOnClickListener { Lang.set(this@LanguageActivity, selected); openNext() }
+            isFocusable = true
+            setOnClickListener {
+                Lang.set(this@LanguageActivity, selected)
+                saveSelectedStation()
+                openNext()
+            }
         }
         col.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
         val ver = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(Color.parseColor("#CCFFFFFF")); gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0) }
         col.addView(ver)
-        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val contentScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+        }
+        contentScroll.addView(
+            col,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        root.addView(contentScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
 
         // everything that depends on the selection
         renderer = {
             val fa = selected == "fa"
-            title.text = if (fa) "\u0632\u0628\u0627\u0646 \u062E\u0648\u062F \u0631\u0627 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F" else "Choose your language"
+            title.text = if (fa) "زبان و ایستگاه خود را انتخاب کنید" else "Choose your language and station"
             go.text = if (fa) "\u0627\u062F\u0627\u0645\u0647" else "Continue"
-            ver.text = String.format(java.util.Locale.US, if (fa) "\u0646\u0633\u062E\u0647 %s" else "Version %s", version)
+            ver.text = String.format(java.util.Locale.US, if (fa) "نسخه %s" else "Version %s", version)
             root.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            stationRow.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            stationField.textDirection = if (fa) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            stationField.hint = stationText("hint_station")
+            stationField.contentDescription = stationText("hint_station")
+            gpsButton.contentDescription = stationText("gps_button_description")
             for ((code, c) in cards) {
                 val on = code == selected
-                c.first.background = GradientDrawable().apply {
-                    cornerRadius = dp(18).toFloat()
-                    setColor(Color.parseColor(if (on) "#40FFFFFF" else "#1FFFFFFF"))
-                    setStroke(dp(2), if (on) Color.WHITE else Color.parseColor("#33FFFFFF"))
-                }
+                c.first.background = glassBackground(on)
                 c.second.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     if (on) setColor(Color.WHITE) else { setColor(Color.TRANSPARENT); setStroke(dp(2), Color.parseColor("#99FFFFFF")) }
@@ -115,10 +237,67 @@ class LanguageActivity : BaseActivity() {
         renderer()
     }
 
+    private fun setSelectedStation(name: String, displayName: String = stationNameOnly(name)) {
+        selectedStationName = name
+        stationField.setText(displayName, false)
+    }
+
+    private fun saveSelectedStation() {
+        val name = selectedStationName ?: return
+        val index = StationData.names.indexOf(name)
+        if (index < 0) return
+        getSharedPreferences("metcode_station", MODE_PRIVATE).edit()
+            .putString("name", name)
+            .putString("height", StationData.heightsM[index].toString())
+            .putString("lat", StationData.latN[index].toString())
+            .putString("lon", StationData.lonE[index].toString())
+            .putString("wmo", StationData.wmo[index])
+            .putString("icao", StationData.icao[index])
+            .commit()
+    }
+
+    private fun stationNameOnly(name: String): String {
+        val index = StationData.names.indexOf(name)
+        val wmo = StationData.wmo.getOrNull(index)?.takeIf { it.isNotBlank() } ?: return name
+        val suffix = " - $wmo"
+        return if (name.endsWith(suffix)) name.dropLast(suffix.length) else name
+    }
+
+    private fun stationText(key: String): String = when (key) {
+        "hint_station" -> if (selected == "fa") "برای جستجوی ایستگاه تایپ کنید" else "Type to search for a station"
+        "gps_button_description" -> if (selected == "fa") "یافتن نزدیک‌ترین ایستگاه با GPS" else "Find nearest station using GPS"
+        else -> key
+    }
+
     /** The phone's own language (not the app language, which is not chosen yet). */
     private fun phoneLanguage(): String {
         val cfg = Resources.getSystem().configuration
         return if (Build.VERSION.SDK_INT >= 24) cfg.locales[0].language else @Suppress("DEPRECATION") cfg.locale.language
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (::stationLocator.isInitialized) stationLocator.onRequestPermissionsResult(requestCode)
+    }
+
+    @Deprecated("Deprecated in Android, retained for the Google location settings resolution flow.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (::stationLocator.isInitialized) stationLocator.onActivityResult(requestCode, resultCode)
+    }
+
+    override fun onPause() {
+        if (::stationLocator.isInitialized) stationLocator.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::stationLocator.isInitialized) stationLocator.onDestroy()
+        super.onDestroy()
     }
 
     private fun openNext() {
