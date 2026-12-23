@@ -1958,6 +1958,7 @@ class MainActivity : BaseActivity() {
             handle(Trigger.BAR)
             scheduleRefresh()
         }
+        binding.llStationSearchRow.layoutDirection = if (Lang.isFa(this)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         binding.btnLocateStation.contentDescription = T("gps_button_description")
         binding.btnLocateStation.setOnClickListener { requestStationByGps() }
         binding.etSynopCode.addTextChangedListener(watcher {
@@ -2291,23 +2292,20 @@ class MainActivity : BaseActivity() {
 
         val distanceText = String.format(Locale.US, "%.1f", distanceKm)
         val radiusText = String.format(Locale.US, "%.0f", allowedRadiusKm)
-        val accuracyMeters = location.accuracy.roundToInt().coerceAtLeast(1)
         val withinRadius = distanceKm <= allowedRadiusKm
         val resultMessage = if (withinRadius) {
             fmt(
                 "gps_station_result_message",
                 stationNameOnly(stationName),
                 distanceText,
-                radiusText,
-                accuracyMeters
+                radiusText
             )
         } else {
             fmt(
                 "gps_station_outside_message",
                 stationNameOnly(stationName),
                 distanceText,
-                radiusText,
-                accuracyMeters
+                radiusText
             )
         }
 
