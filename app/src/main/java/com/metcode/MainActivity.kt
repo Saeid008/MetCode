@@ -2,6 +2,13 @@
 
 package com.metcode
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -91,6 +98,21 @@ class MainActivity : BaseActivity() {
     private var pendingUpdate: Updater.UpdateInfo? = null
     private var downloadedUpdateFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
+    // GPS lookup runs only after the user taps the station-location button.
+    // Coordinates stay in memory, are never persisted or transmitted, and updates stop on pause.
+    private val gpsPermissionRequestCode = 40827
+    private var gpsLocationManager: LocationManager? = null
+    private var gpsLocationListener: LocationListener? = null
+    private var bestGpsLocation: Location? = null
+    private val gpsTimeoutRunnable = Runnable {
+        val result = bestGpsLocation?.let { Location(it) }
+        stopGpsUpdates()
+        if (result != null && result.accuracy > 0f && result.accuracy <= 300f) {
+            showNearestStation(result)
+        } else {
+            Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
+        }
+    }
     private val refreshRunnable = Runnable { refreshCodes() }
     private val minMaxClockRunnable = object : Runnable {
         override fun run() {
@@ -166,7 +188,27 @@ class MainActivity : BaseActivity() {
 
     override fun onPause() {
         handler.removeCallbacks(minMaxClockRunnable)
+        stopGpsUpdates()
         super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != gpsPermissionRequestCode) return
+
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (fineGranted) {
+            startGpsStationLookup()
+        } else {
+            Toast.makeText(this, T("gps_permission_denied"), Toast.LENGTH_LONG).show()
+        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -1890,12 +1932,179 @@ class MainActivity : BaseActivity() {
             handle(Trigger.BAR)
             scheduleRefresh()
         }
+        binding.btnLocateStation.contentDescription = T("gps_button_description")
+        binding.btnLocateStation.setOnClickListener { requestStationByGps() }
         binding.etSynopCode.addTextChangedListener(watcher {
             if (selectedStationName.isNotEmpty()) codeStore.setSynopCode(selectedStationName, binding.etSynopCode.text.toString())
         })
         binding.etMetarCode.addTextChangedListener(watcher {
             if (selectedStationName.isNotEmpty()) codeStore.setMetarCode(selectedStationName, binding.etMetarCode.text.toString())
         })
+    }
+
+    // ------------------------------------------------------------ private GPS station lookup
+
+    /** Shows a transparent explanation before requesting precise, foreground-only location access. */
+    private fun requestStationByGps() {
+        if (ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            startGpsStationLookup()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(T("gps_permission_title"))
+            .setMessage(T("gps_permission_message"))
+            .setPositiveButton(T("gps_continue")) { _, _ ->
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.ACCESS_FINE_LOCATION
+                    ),
+                    gpsPermissionRequestCode
+                )
+            }
+            .setNegativeButton(T("gps_cancel"), null)
+            .show()
+    }
+
+    /** Uses only Android's GPS provider. No network provider or Google location service is called. */
+    private fun startGpsStationLookup() {
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            AlertDialog.Builder(this)
+                .setTitle(T("gps_location_disabled_title"))
+                .setMessage(T("gps_location_disabled_message"))
+                .setPositiveButton(T("gps_open_settings")) { _, _ ->
+                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                }
+                .setNegativeButton(T("gps_cancel"), null)
+                .show()
+            return
+        }
+
+        stopGpsUpdates()
+        gpsLocationManager = manager
+        bestGpsLocation = null
+        Toast.makeText(this, T("gps_searching"), Toast.LENGTH_SHORT).show()
+
+        val listener = LocationListener { location ->
+            val previousBest = bestGpsLocation
+            if (location.accuracy > 0f &&
+                (previousBest == null || location.accuracy < previousBest.accuracy)
+            ) {
+                bestGpsLocation = Location(location)
+            }
+
+            // Use a fresh fix immediately when it is sufficiently accurate.
+            if (location.accuracy > 0f && location.accuracy <= 75f) {
+                val acceptedLocation = Location(location)
+                stopGpsUpdates()
+                showNearestStation(acceptedLocation)
+            }
+        }
+        gpsLocationListener = listener
+
+        try {
+            manager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER,
+                1_000L,
+                0f,
+                listener
+            )
+            handler.postDelayed(gpsTimeoutRunnable, 30_000L)
+        } catch (_: SecurityException) {
+            stopGpsUpdates()
+            Toast.makeText(this, T("gps_permission_denied"), Toast.LENGTH_LONG).show()
+        } catch (_: IllegalArgumentException) {
+            stopGpsUpdates()
+            Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Immediately removes location callbacks so no location tracking continues in the background. */
+    private fun stopGpsUpdates() {
+        handler.removeCallbacks(gpsTimeoutRunnable)
+        val manager = gpsLocationManager
+        val listener = gpsLocationListener
+        if (manager != null && listener != null) {
+            try {
+                manager.removeUpdates(listener)
+            } catch (_: SecurityException) {
+                // Permission may have been revoked while the lookup was active.
+            }
+        }
+        gpsLocationManager = null
+        gpsLocationListener = null
+        bestGpsLocation = null
+    }
+
+    /** Compares the current GPS fix with the offline coordinates of all stations. */
+    private fun showNearestStation(location: Location) {
+        val nearestIndex = StationData.names.indices.minByOrNull { index ->
+            stationDistanceKm(
+                location.latitude,
+                location.longitude,
+                StationData.latN[index],
+                StationData.lonE[index]
+            )
+        }
+        if (nearestIndex == null) {
+            Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val stationName = StationData.names[nearestIndex]
+        val distanceKm = stationDistanceKm(
+            location.latitude,
+            location.longitude,
+            StationData.latN[nearestIndex],
+            StationData.lonE[nearestIndex]
+        )
+        val distanceText = String.format(Locale.US, "%.1f", distanceKm)
+        val accuracyMeters = location.accuracy.roundToInt().coerceAtLeast(1)
+        val warning = if (distanceKm > 100.0) "\n\n" + T("gps_far_station_warning") else ""
+        val message = fmt(
+            "gps_station_result_message",
+            stationNameOnly(stationName),
+            distanceText,
+            accuracyMeters
+        ) + warning
+
+        AlertDialog.Builder(this)
+            .setTitle(T("gps_station_result_title"))
+            .setMessage(message)
+            .setPositiveButton(T("gps_choose_station")) { _, _ ->
+                loadStationForReport(stationName)
+                autofillFromHistory()
+                handle(Trigger.BAR)
+                scheduleRefresh()
+            }
+            .setNegativeButton(T("gps_cancel"), null)
+            .show()
+    }
+
+    /** Great-circle distance using the Haversine formula; all calculations stay on-device. */
+    private fun stationDistanceKm(
+        latitude1: Double,
+        longitude1: Double,
+        latitude2: Double,
+        longitude2: Double
+    ): Double {
+        val earthRadiusKm = 6371.0088
+        val latDelta = Math.toRadians(latitude2 - latitude1)
+        val lonDelta = Math.toRadians(longitude2 - longitude1)
+        val a = kotlin.math.sin(latDelta / 2) * kotlin.math.sin(latDelta / 2) +
+            kotlin.math.cos(Math.toRadians(latitude1)) *
+            kotlin.math.cos(Math.toRadians(latitude2)) *
+            kotlin.math.sin(lonDelta / 2) * kotlin.math.sin(lonDelta / 2)
+        return earthRadiusKm * 2 * kotlin.math.atan2(
+            kotlin.math.sqrt(a.coerceIn(0.0, 1.0)),
+            kotlin.math.sqrt((1.0 - a).coerceIn(0.0, 1.0))
+        )
     }
 
     // ------------------------------------------------ live ("online") calculation
