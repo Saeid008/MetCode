@@ -112,6 +112,7 @@ class MainActivity : BaseActivity() {
     private val gpsPermissionRequestCode = 40827
     private val gpsSettingsRequestCode = 40828
     private var gpsSettingsResolutionPending = false
+    private var stationLocationLookupRequested = false
     private var gpsLocationManager: LocationManager? = null
     private var gpsLocationListener: LocationListener? = null
     private var fusedLocationClient: FusedLocationProviderClient? = null
@@ -194,7 +195,10 @@ class MainActivity : BaseActivity() {
     override fun onPause() {
         handler.removeCallbacks(minMaxClockRunnable)
         // The Google settings resolution dialog temporarily pauses this Activity.
-        if (!gpsSettingsResolutionPending) stopLocationUpdates()
+        if (!gpsSettingsResolutionPending) {
+            stationLocationLookupRequested = false
+            stopLocationUpdates()
+        }
         super.onPause()
     }
 
@@ -205,7 +209,9 @@ class MainActivity : BaseActivity() {
 
         gpsSettingsResolutionPending = false
         if (resultCode == android.app.Activity.RESULT_OK) {
-            startGoogleFusedLookup()
+            if (stationLocationLookupRequested) {
+                requestFusedLocationUpdates(createStationLocationRequest())
+            }
         } else {
             // The user dismissed the Google prompt; try the device GPS provider instead.
             startGpsStationLookup()
@@ -1993,6 +1999,7 @@ class MainActivity : BaseActivity() {
 
     /** Prefers Google's fused provider and falls back to Android GPS when Google Play services is unavailable. */
     private fun startStationLocationLookup() {
+        stationLocationLookupRequested = true
         stopLocationUpdates()
         bestGpsLocation = null
         Toast.makeText(this, T("gps_searching"), Toast.LENGTH_SHORT).show()
@@ -2010,6 +2017,14 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    private fun createStationLocationRequest(): LocationRequest =
+        LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
+            .setMinUpdateIntervalMillis(1_000L)
+            .setMaxUpdateAgeMillis(15_000L)
+            .setDurationMillis(60_000L)
+            .setWaitForAccurateLocation(true)
+            .build()
+
     /** Checks device location settings so Android/Google can show the standard confirmation dialog if needed. */
     private fun startGoogleFusedLookup() {
         if (ContextCompat.checkSelfPermission(
@@ -2020,12 +2035,7 @@ class MainActivity : BaseActivity() {
             return
         }
 
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
-            .setMinUpdateIntervalMillis(1_000L)
-            .setMaxUpdateAgeMillis(15_000L)
-            .setDurationMillis(60_000L)
-            .setWaitForAccurateLocation(true)
-            .build()
+        val request = createStationLocationRequest()
 
         val settingsRequest = LocationSettingsRequest.Builder()
             .addLocationRequest(request)
@@ -2036,9 +2046,12 @@ class MainActivity : BaseActivity() {
             LocationServices.getSettingsClient(this)
                 .checkLocationSettings(settingsRequest)
                 .addOnSuccessListener {
-                    requestFusedLocationUpdates(request)
+                    if (stationLocationLookupRequested && !isFinishing && !isDestroyed) {
+                        requestFusedLocationUpdates(request)
+                    }
                 }
                 .addOnFailureListener { error ->
+                    if (!stationLocationLookupRequested) return@addOnFailureListener
                     if (error is ResolvableApiException) {
                         try {
                             gpsSettingsResolutionPending = true
@@ -2067,7 +2080,7 @@ class MainActivity : BaseActivity() {
 
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
-                if (fusedLocationCallback !== this) return
+                if (!stationLocationLookupRequested || fusedLocationCallback !== this) return
                 result.locations.forEach { location ->
                     val previousBest = bestGpsLocation
                     if (location.accuracy > 0f &&
@@ -2079,6 +2092,7 @@ class MainActivity : BaseActivity() {
                     // A very good fix is enough; otherwise keep collecting better estimates.
                     if (location.accuracy > 0f && location.accuracy <= 75f) {
                         val acceptedLocation = Location(location)
+                        stationLocationLookupRequested = false
                         stopLocationUpdates()
                         bestGpsLocation = null
                         showNearestStation(acceptedLocation)
@@ -2092,13 +2106,17 @@ class MainActivity : BaseActivity() {
         try {
             client.requestLocationUpdates(request, callback, Looper.getMainLooper())
                 .addOnSuccessListener {
-                    if (fusedLocationCallback === callback) {
+                    if (stationLocationLookupRequested &&
+                        fusedLocationCallback === callback
+                    ) {
                         handler.removeCallbacks(gpsTimeoutRunnable)
                         handler.postDelayed(gpsTimeoutRunnable, 60_000L)
                     }
                 }
                 .addOnFailureListener {
-                    if (fusedLocationCallback === callback) {
+                    if (stationLocationLookupRequested &&
+                        fusedLocationCallback === callback
+                    ) {
                         startGpsStationLookup()
                     }
                 }
@@ -2111,13 +2129,16 @@ class MainActivity : BaseActivity() {
 
     /** Native GPS fallback for devices without Google Play services or if fused lookup fails. */
     private fun startGpsStationLookup() {
+        if (!stationLocationLookupRequested) return
         stopLocationUpdates()
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
         if (!manager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
+            stationLocationLookupRequested = false
             Toast.makeText(this, T("gps_not_supported"), Toast.LENGTH_LONG).show()
             return
         }
         if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            stationLocationLookupRequested = false
             AlertDialog.Builder(this)
                 .setTitle(T("gps_location_disabled_title"))
                 .setMessage(T("gps_location_disabled_message"))
@@ -2134,7 +2155,7 @@ class MainActivity : BaseActivity() {
 
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                if (gpsLocationListener !== this) return
+                if (!stationLocationLookupRequested || gpsLocationListener !== this) return
                 val previousBest = bestGpsLocation
                 if (location.accuracy > 0f &&
                     (previousBest == null || location.accuracy < previousBest.accuracy)
@@ -2144,6 +2165,7 @@ class MainActivity : BaseActivity() {
 
                 if (location.accuracy > 0f && location.accuracy <= 75f) {
                     val acceptedLocation = Location(location)
+                    stationLocationLookupRequested = false
                     stopLocationUpdates()
                     bestGpsLocation = null
                     showNearestStation(acceptedLocation)
@@ -2210,6 +2232,8 @@ class MainActivity : BaseActivity() {
 
     /** Evaluates the best location collected during the 60-second lookup. */
     private fun finishStationLocationLookup() {
+        if (!stationLocationLookupRequested) return
+        stationLocationLookupRequested = false
         val result = bestGpsLocation?.let { Location(it) }
         stopLocationUpdates()
         bestGpsLocation = null
