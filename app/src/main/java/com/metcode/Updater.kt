@@ -22,6 +22,7 @@ import java.util.Locale
  */
 object Updater {
 
+    @ConsistentCopyVisibility
     data class UpdateInfo internal constructor(
         val tag: String,
         val notes: String,
