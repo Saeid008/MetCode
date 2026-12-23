@@ -1997,6 +1997,7 @@ class MainActivity : BaseActivity() {
 
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                if (gpsLocationListener !== this) return
                 val previousBest = bestGpsLocation
                 if (location.accuracy > 0f &&
                     (previousBest == null || location.accuracy < previousBest.accuracy)
@@ -2018,6 +2019,7 @@ class MainActivity : BaseActivity() {
             override fun onProviderEnabled(provider: String) = Unit
 
             override fun onProviderDisabled(provider: String) {
+                if (gpsLocationListener !== this) return
                 if (provider == LocationManager.GPS_PROVIDER) {
                     stopGpsUpdates()
                     Toast.makeText(this@MainActivity, T("gps_location_disabled_message"), Toast.LENGTH_LONG).show()
