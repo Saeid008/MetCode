@@ -48,7 +48,7 @@ kotlin {
 }
 
 android {
-    namespace 'com.metcode'
+    namespace = 'com.metcode'
     compileSdk 34
 
     defaultConfig {
@@ -73,7 +73,7 @@ android {
     buildTypes {
         release {
             if (hasReleaseSigning) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             }
 
             minifyEnabled false
@@ -81,7 +81,7 @@ android {
     }
 
     buildFeatures {
-        viewBinding true
+        viewBinding = true
     }
 
     compileOptions {
