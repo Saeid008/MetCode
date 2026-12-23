@@ -2174,7 +2174,7 @@ class MainActivity : BaseActivity() {
                 }
             }
 
-            @Suppress("DEPRECATION")
+            @Deprecated("Deprecated in Android; retained for LocationListener compatibility.")
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
 
             override fun onProviderEnabled(provider: String) = Unit
