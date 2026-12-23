@@ -9,6 +9,16 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
+import com.google.android.gms.location.Priority
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -98,21 +108,16 @@ class MainActivity : BaseActivity() {
     private var pendingUpdate: Updater.UpdateInfo? = null
     private var downloadedUpdateFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
-    // GPS lookup runs only after the user taps the station-location button.
-    // Coordinates stay in memory, are never persisted or transmitted, and updates stop on pause.
+    // One-shot, foreground-only station lookup. Coordinates are kept only in memory.
     private val gpsPermissionRequestCode = 40827
+    private val gpsSettingsRequestCode = 40828
+    private var gpsSettingsResolutionPending = false
     private var gpsLocationManager: LocationManager? = null
     private var gpsLocationListener: LocationListener? = null
+    private var fusedLocationClient: FusedLocationProviderClient? = null
+    private var fusedLocationCallback: LocationCallback? = null
     private var bestGpsLocation: Location? = null
-    private val gpsTimeoutRunnable = Runnable {
-        val result = bestGpsLocation?.let { Location(it) }
-        stopGpsUpdates()
-        if (result != null && result.accuracy > 0f && result.accuracy <= 300f) {
-            showNearestStation(result)
-        } else {
-            Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
-        }
-    }
+    private val gpsTimeoutRunnable = Runnable { finishStationLocationLookup() }
     private val refreshRunnable = Runnable { refreshCodes() }
     private val minMaxClockRunnable = object : Runnable {
         override fun run() {
@@ -188,8 +193,23 @@ class MainActivity : BaseActivity() {
 
     override fun onPause() {
         handler.removeCallbacks(minMaxClockRunnable)
-        stopGpsUpdates()
+        // The Google settings resolution dialog temporarily pauses this Activity.
+        if (!gpsSettingsResolutionPending) stopLocationUpdates()
         super.onPause()
+    }
+
+    @Deprecated("Deprecated in Android, retained for compatibility with the Google settings resolution flow.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != gpsSettingsRequestCode) return
+
+        gpsSettingsResolutionPending = false
+        if (resultCode == android.app.Activity.RESULT_OK) {
+            startGoogleFusedLookup()
+        } else {
+            // The user dismissed the Google prompt; try the device GPS provider instead.
+            startGpsStationLookup()
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -205,7 +225,7 @@ class MainActivity : BaseActivity() {
         ) == PackageManager.PERMISSION_GRANTED
 
         if (fineGranted) {
-            startGpsStationLookup()
+            startStationLocationLookup()
         } else {
             Toast.makeText(this, T("gps_permission_denied"), Toast.LENGTH_LONG).show()
         }
@@ -1942,15 +1962,15 @@ class MainActivity : BaseActivity() {
         })
     }
 
-    // ------------------------------------------------------------ private GPS station lookup
+    // ------------------------------------------------------------ private station location lookup
 
-    /** Shows a transparent explanation before requesting precise, foreground-only location access. */
+    /** Explains the Google location processing before requesting foreground location permission. */
     private fun requestStationByGps() {
         if (ContextCompat.checkSelfPermission(
                 this, Manifest.permission.ACCESS_FINE_LOCATION
             ) == PackageManager.PERMISSION_GRANTED
         ) {
-            startGpsStationLookup()
+            startStationLocationLookup()
             return
         }
 
@@ -1971,8 +1991,127 @@ class MainActivity : BaseActivity() {
             .show()
     }
 
-    /** Uses only Android's GPS provider. No network provider or Google location service is called. */
+    /** Prefers Google's fused provider and falls back to Android GPS when Google Play services is unavailable. */
+    private fun startStationLocationLookup() {
+        stopLocationUpdates()
+        bestGpsLocation = null
+        Toast.makeText(this, T("gps_searching"), Toast.LENGTH_SHORT).show()
+
+        val availability = try {
+            GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)
+        } catch (_: Exception) {
+            ConnectionResult.SERVICE_MISSING
+        }
+
+        if (availability == ConnectionResult.SUCCESS) {
+            startGoogleFusedLookup()
+        } else {
+            startGpsStationLookup()
+        }
+    }
+
+    /** Checks device location settings so Android/Google can show the standard confirmation dialog if needed. */
+    private fun startGoogleFusedLookup() {
+        if (ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACCESS_FINE_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Toast.makeText(this, T("gps_permission_denied"), Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
+            .setMinUpdateIntervalMillis(1_000L)
+            .setMaxUpdateAgeMillis(15_000L)
+            .setDurationMillis(60_000L)
+            .setWaitForAccurateLocation(true)
+            .build()
+
+        val settingsRequest = LocationSettingsRequest.Builder()
+            .addLocationRequest(request)
+            .setAlwaysShow(true)
+            .build()
+
+        try {
+            LocationServices.getSettingsClient(this)
+                .checkLocationSettings(settingsRequest)
+                .addOnSuccessListener {
+                    requestFusedLocationUpdates(request)
+                }
+                .addOnFailureListener { error ->
+                    if (error is ResolvableApiException) {
+                        try {
+                            gpsSettingsResolutionPending = true
+                            error.startResolutionForResult(this, gpsSettingsRequestCode)
+                        } catch (_: Exception) {
+                            gpsSettingsResolutionPending = false
+                            startGpsStationLookup()
+                        }
+                    } else {
+                        startGpsStationLookup()
+                    }
+                }
+        } catch (_: SecurityException) {
+            startGpsStationLookup()
+        } catch (_: Exception) {
+            startGpsStationLookup()
+        }
+    }
+
+    /** Requests fused high-accuracy updates for at most 60 seconds. */
+    private fun requestFusedLocationUpdates(request: LocationRequest) {
+        stopLocationUpdates()
+        bestGpsLocation = null
+        val client = LocationServices.getFusedLocationProviderClient(this)
+        fusedLocationClient = client
+
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                if (fusedLocationCallback !== this) return
+                result.locations.forEach { location ->
+                    val previousBest = bestGpsLocation
+                    if (location.accuracy > 0f &&
+                        (previousBest == null || location.accuracy < previousBest.accuracy)
+                    ) {
+                        bestGpsLocation = Location(location)
+                    }
+
+                    // A very good fix is enough; otherwise keep collecting better estimates.
+                    if (location.accuracy > 0f && location.accuracy <= 75f) {
+                        val acceptedLocation = Location(location)
+                        stopLocationUpdates()
+                        bestGpsLocation = null
+                        showNearestStation(acceptedLocation)
+                        return
+                    }
+                }
+            }
+        }
+        fusedLocationCallback = callback
+
+        try {
+            client.requestLocationUpdates(request, callback, Looper.getMainLooper())
+                .addOnSuccessListener {
+                    if (fusedLocationCallback === callback) {
+                        handler.removeCallbacks(gpsTimeoutRunnable)
+                        handler.postDelayed(gpsTimeoutRunnable, 60_000L)
+                    }
+                }
+                .addOnFailureListener {
+                    if (fusedLocationCallback === callback) {
+                        startGpsStationLookup()
+                    }
+                }
+        } catch (_: SecurityException) {
+            startGpsStationLookup()
+        } catch (_: Exception) {
+            startGpsStationLookup()
+        }
+    }
+
+    /** Native GPS fallback for devices without Google Play services or if fused lookup fails. */
     private fun startGpsStationLookup() {
+        stopLocationUpdates()
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
         if (!manager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
             Toast.makeText(this, T("gps_not_supported"), Toast.LENGTH_LONG).show()
@@ -1990,10 +2129,8 @@ class MainActivity : BaseActivity() {
             return
         }
 
-        stopGpsUpdates()
         gpsLocationManager = manager
         bestGpsLocation = null
-        Toast.makeText(this, T("gps_searching"), Toast.LENGTH_SHORT).show()
 
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
@@ -2005,10 +2142,10 @@ class MainActivity : BaseActivity() {
                     bestGpsLocation = Location(location)
                 }
 
-                // Use a fresh fix immediately when it is sufficiently accurate.
                 if (location.accuracy > 0f && location.accuracy <= 75f) {
                     val acceptedLocation = Location(location)
-                    stopGpsUpdates()
+                    stopLocationUpdates()
+                    bestGpsLocation = null
                     showNearestStation(acceptedLocation)
                 }
             }
@@ -2021,7 +2158,7 @@ class MainActivity : BaseActivity() {
             override fun onProviderDisabled(provider: String) {
                 if (gpsLocationListener !== this) return
                 if (provider == LocationManager.GPS_PROVIDER) {
-                    stopGpsUpdates()
+                    stopLocationUpdates()
                     Toast.makeText(this@MainActivity, T("gps_location_disabled_message"), Toast.LENGTH_LONG).show()
                 }
             }
@@ -2035,19 +2172,29 @@ class MainActivity : BaseActivity() {
                 0f,
                 listener
             )
-            handler.postDelayed(gpsTimeoutRunnable, 30_000L)
+            handler.removeCallbacks(gpsTimeoutRunnable)
+            handler.postDelayed(gpsTimeoutRunnable, 60_000L)
         } catch (_: SecurityException) {
-            stopGpsUpdates()
+            stopLocationUpdates()
             Toast.makeText(this, T("gps_permission_denied"), Toast.LENGTH_LONG).show()
         } catch (_: IllegalArgumentException) {
-            stopGpsUpdates()
+            stopLocationUpdates()
             Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
         }
     }
 
-    /** Immediately removes location callbacks so no location tracking continues in the background. */
-    private fun stopGpsUpdates() {
+    /** Stops both location providers; no background updates are retained. */
+    private fun stopLocationUpdates() {
         handler.removeCallbacks(gpsTimeoutRunnable)
+
+        val fusedClient = fusedLocationClient
+        val fusedCallback = fusedLocationCallback
+        if (fusedClient != null && fusedCallback != null) {
+            fusedClient.removeLocationUpdates(fusedCallback)
+        }
+        fusedLocationClient = null
+        fusedLocationCallback = null
+
         val manager = gpsLocationManager
         val listener = gpsLocationListener
         if (manager != null && listener != null) {
@@ -2059,10 +2206,21 @@ class MainActivity : BaseActivity() {
         }
         gpsLocationManager = null
         gpsLocationListener = null
-        bestGpsLocation = null
     }
 
-    /** Compares the current GPS fix with the offline coordinates of all stations. */
+    /** Evaluates the best location collected during the 60-second lookup. */
+    private fun finishStationLocationLookup() {
+        val result = bestGpsLocation?.let { Location(it) }
+        stopLocationUpdates()
+        bestGpsLocation = null
+        if (result != null && result.accuracy > 0f && result.accuracy <= 1_500f) {
+            showNearestStation(result)
+        } else {
+            Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Compares the location with the offline station list and applies city/rural radius rules. */
     private fun showNearestStation(location: Location) {
         val nearestIndex = StationData.names.indices.minByOrNull { index ->
             stationDistanceKm(
@@ -2084,27 +2242,58 @@ class MainActivity : BaseActivity() {
             StationData.latN[nearestIndex],
             StationData.lonE[nearestIndex]
         )
-        val distanceText = String.format(Locale.US, "%.1f", distanceKm)
-        val accuracyMeters = location.accuracy.roundToInt().coerceAtLeast(1)
-        val warning = if (distanceKm > 100.0) "\n\n" + T("gps_far_station_warning") else ""
-        val message = fmt(
-            "gps_station_result_message",
-            stationNameOnly(stationName),
-            distanceText,
-            accuracyMeters
-        ) + warning
 
-        AlertDialog.Builder(this)
-            .setTitle(T("gps_station_result_title"))
-            .setMessage(message)
-            .setPositiveButton(T("gps_choose_station")) { _, _ ->
-                loadStationForReport(stationName)
-                autofillFromHistory()
-                handle(Trigger.BAR)
-                scheduleRefresh()
-            }
-            .setNegativeButton(T("gps_cancel"), null)
-            .show()
+        // Within 25 km of a provincial meteorological centre, use the metropolitan radius.
+        // Elsewhere, including ordinary towns and rural areas, use 10 km.
+        val provincialCenters = StationData.provinceCenterIcao.distinct()
+            .filter { it.isNotBlank() }
+            .map { StationData.icao.indexOf(it) }
+            .filter { it >= 0 }
+        val nearestCenterDistanceKm = provincialCenters.minOfOrNull { centerIndex ->
+            stationDistanceKm(
+                location.latitude,
+                location.longitude,
+                StationData.latN[centerIndex],
+                StationData.lonE[centerIndex]
+            )
+        } ?: Double.POSITIVE_INFINITY
+        val allowedRadiusKm = if (nearestCenterDistanceKm <= 25.0) 25.0 else 10.0
+
+        val distanceText = String.format(Locale.US, "%.1f", distanceKm)
+        val radiusText = String.format(Locale.US, "%.0f", allowedRadiusKm)
+        val accuracyMeters = location.accuracy.roundToInt().coerceAtLeast(1)
+        val withinRadius = distanceKm <= allowedRadiusKm
+        val resultMessage = if (withinRadius) {
+            fmt(
+                "gps_station_result_message",
+                stationNameOnly(stationName),
+                distanceText,
+                radiusText,
+                accuracyMeters
+            )
+        } else {
+            fmt(
+                "gps_station_outside_message",
+                stationNameOnly(stationName),
+                distanceText,
+                radiusText,
+                accuracyMeters
+            )
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (withinRadius) T("gps_station_result_title") else T("gps_station_outside_title"))
+            .setMessage(resultMessage)
+        dialog.setPositiveButton(
+            if (withinRadius) T("gps_choose_station") else T("gps_choose_anyway")
+        ) { _, _ ->
+            loadStationForReport(stationName)
+            autofillFromHistory()
+            handle(Trigger.BAR)
+            scheduleRefresh()
+        }
+        dialog.setNegativeButton(T("gps_cancel"), null)
+        dialog.show()
     }
 
     /** Great-circle distance using the Haversine formula; all calculations stay on-device. */
