@@ -69,6 +69,7 @@ gps_continue = Continue
 gps_cancel = Cancel
 gps_permission_denied = Precise location permission was not granted. Enable it to use GPS.
 gps_location_disabled_title = GPS is turned off
+gps_not_supported = This device does not support GPS location. You can still select a station manually.
 gps_location_disabled_message = Turn on your phone's GPS to find the nearest station.
 gps_open_settings = Open settings
 gps_searching = Getting your GPS location...
