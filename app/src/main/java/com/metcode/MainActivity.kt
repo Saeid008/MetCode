@@ -2196,8 +2196,10 @@ class MainActivity : BaseActivity() {
                 0f,
                 listener
             )
-            handler.removeCallbacks(gpsTimeoutRunnable)
-            handler.postDelayed(gpsTimeoutRunnable, 60_000L)
+            if (stationLocationLookupRequested) {
+                handler.removeCallbacks(gpsTimeoutRunnable)
+                handler.postDelayed(gpsTimeoutRunnable, 60_000L)
+            }
         } catch (_: SecurityException) {
             stationLocationLookupRequested = false
             stopLocationUpdates()
