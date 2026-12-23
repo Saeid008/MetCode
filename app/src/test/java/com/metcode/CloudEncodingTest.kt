@@ -60,6 +60,29 @@ class CloudEncodingTest {
     }
 
     @Test
+    fun cloudBaseBelow1500MetresPreventsCavok() {
+        assertEquals(true, cloudLayerPreventsCavok(1499, "SC4", false))
+    }
+
+    @Test
+    fun cloudBaseAt1500MetresAllowsCavokWhenOtherConditionsAreSatisfied() {
+        assertEquals(false, cloudLayerPreventsCavok(1500, "SC4", false))
+    }
+
+    @Test
+    fun cloudBaseAbove1500MetresAllowsCavokWhenOtherConditionsAreSatisfied() {
+        assertEquals(false, cloudLayerPreventsCavok(1501, "SC4", false))
+    }
+
+    @Test
+    fun cbAndTcuPreventCavokRegardlessOfCloudBaseHeight() {
+        for (heightM in listOf(100, 1500, 3000)) {
+            assertEquals(true, cloudLayerPreventsCavok(heightM, "CB3", false))
+            assertEquals(true, cloudLayerPreventsCavok(heightM, "CU2", true))
+        }
+    }
+
+    @Test
     fun metarCloudSelectionOmitsThirdLayerBelowFiveOktas() {
         val layers = listOf(
             CloudTypes.CloudLayer("1", "CB3", 900),

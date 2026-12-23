@@ -3121,8 +3121,7 @@ class MainActivity : BaseActivity() {
         val unmappedCurrentWeather = selectedWw.any { MetarWeather.hasUnmappedCurrentWeather(it) }
         val skyObscured = n == "9"
         val lowOrConvective = validLayers.any { layer ->
-            val baseFt = layer.heightM?.let { it.toLong() * 1000L / 3048L } ?: 0L
-            baseFt < 5000L || MetarEncoder.metarCloudSuffix(layer.typeLabel, layer.toweringCumulus).orEmpty().isNotEmpty()
+            cloudLayerPreventsCavok(layer.heightM, layer.typeLabel, layer.toweringCumulus)
         }
         if (visM != null && visM >= 10000 && !lowOrConvective && weatherGroups.isEmpty() && !unmappedCurrentWeather && !skyObscured) {
             m.add("CAVOK")
@@ -3152,4 +3151,10 @@ class MainActivity : BaseActivity() {
         if (binding.cbIncludeQnhInch.isChecked && qnhInch != null) m.add(MetarEncoder.qnhInchGroup(qnhInch))
         return m.joinToString(" ") + "=\nNNNN"
     }
+}
+
+/** Returns whether an observed cloud layer disqualifies CAVOK. Cloud bases are in metres. */
+internal fun cloudLayerPreventsCavok(heightM: Int?, typeLabel: String, toweringCumulus: Boolean): Boolean {
+    return (heightM ?: 0) < 1500 ||
+        MetarEncoder.metarCloudSuffix(typeLabel, toweringCumulus).isNotEmpty()
 }
