@@ -2031,6 +2031,7 @@ class MainActivity : BaseActivity() {
                 this, Manifest.permission.ACCESS_FINE_LOCATION
             ) != PackageManager.PERMISSION_GRANTED
         ) {
+            stationLocationLookupRequested = false
             Toast.makeText(this, T("gps_permission_denied"), Toast.LENGTH_LONG).show()
             return
         }
@@ -2178,8 +2179,9 @@ class MainActivity : BaseActivity() {
             override fun onProviderEnabled(provider: String) = Unit
 
             override fun onProviderDisabled(provider: String) {
-                if (gpsLocationListener !== this) return
+                if (!stationLocationLookupRequested || gpsLocationListener !== this) return
                 if (provider == LocationManager.GPS_PROVIDER) {
+                    stationLocationLookupRequested = false
                     stopLocationUpdates()
                     Toast.makeText(this@MainActivity, T("gps_location_disabled_message"), Toast.LENGTH_LONG).show()
                 }
@@ -2197,9 +2199,11 @@ class MainActivity : BaseActivity() {
             handler.removeCallbacks(gpsTimeoutRunnable)
             handler.postDelayed(gpsTimeoutRunnable, 60_000L)
         } catch (_: SecurityException) {
+            stationLocationLookupRequested = false
             stopLocationUpdates()
             Toast.makeText(this, T("gps_permission_denied"), Toast.LENGTH_LONG).show()
         } catch (_: IllegalArgumentException) {
+            stationLocationLookupRequested = false
             stopLocationUpdates()
             Toast.makeText(this, T("gps_location_failed"), Toast.LENGTH_LONG).show()
         }
