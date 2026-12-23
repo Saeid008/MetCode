@@ -1974,6 +1974,10 @@ class MainActivity : BaseActivity() {
     /** Uses only Android's GPS provider. No network provider or Google location service is called. */
     private fun startGpsStationLookup() {
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        if (!manager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
+            Toast.makeText(this, T("gps_not_supported"), Toast.LENGTH_LONG).show()
+            return
+        }
         if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
             AlertDialog.Builder(this)
                 .setTitle(T("gps_location_disabled_title"))
