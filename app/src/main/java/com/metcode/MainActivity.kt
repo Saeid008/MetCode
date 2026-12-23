@@ -130,7 +130,6 @@ class MainActivity : BaseActivity() {
     private val layerValueSpinners get() = listOf(binding.spCloud1Value, binding.spCloud2Value, binding.spCloud3Value, binding.spCloud4Value)
     private val layerTypeSpinners get() = listOf(binding.spCloud1Type, binding.spCloud2Type, binding.spCloud3Type, binding.spCloud4Type)
     private val layerHeightFields get() = listOf(binding.etCloud1Height, binding.etCloud2Height, binding.etCloud3Height, binding.etCloud4Height)
-    private val layerTcuChecks get() = listOf(binding.cbCloud1Tcu, binding.cbCloud2Tcu, binding.cbCloud3Tcu, binding.cbCloud4Tcu)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Locale.setDefault(Locale.US) // ASCII digits and "." in every number the app writes
@@ -1493,7 +1492,6 @@ class MainActivity : BaseActivity() {
             o.put("c${i + 1}v", spinnerText(layerValueSpinners[i]))
                 .put("c${i + 1}t", spinnerText(layerTypeSpinners[i]))
                 .put("c${i + 1}h", layerHeightFields[i].text.toString())
-                .put("cbCloud${i + 1}Tcu", layerTcuChecks[i].isChecked)
         }
         o.put("_primaryIsRH", primaryIsRH)
         o.put("_manualTendency", manualTendency)
@@ -1550,8 +1548,6 @@ class MainActivity : BaseActivity() {
             setSpinnerValue(layerValueSpinners[i], o.optString("c${i + 1}v", "-"))
             applyLayerEnable(i)
             setSpinnerValue(layerTypeSpinners[i], o.optString("c${i + 1}t", "-"))
-            updateLayerTcuOption(i)
-            layerTcuChecks[i].isChecked = o.optBoolean("cbCloud${i + 1}Tcu", false)
             layerHeightFields[i].setText(o.optString("c${i + 1}h"))
         }
         updateCloudDerived()
@@ -1725,8 +1721,6 @@ class MainActivity : BaseActivity() {
             if (layerTypeSpinners[i].isEnabled) {
                 setSpinnerValue(layerTypeSpinners[i], type)
             }
-            updateLayerTcuOption(i)
-            layerTcuChecks[i].isChecked = fields.optBoolean("cbCloud${n}Tcu", false)
             if (layerHeightFields[i].isEnabled) {
                 setField(layerHeightFields[i], height)
                 val heightM = parseNumber(height)?.roundToInt()
@@ -2785,14 +2779,11 @@ class MainActivity : BaseActivity() {
             }
             layerTypeSpinners[i].onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    if (!isRestoringReport) { updateLayerTcuOption(i); updateCloudDerived(); scheduleRefresh() }
+                    if (!isRestoringReport) { updateCloudDerived(); scheduleRefresh() }
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             layerHeightFields[i].addTextChangedListener(watcher { autoH() })
-            layerTcuChecks[i].setOnCheckedChangeListener { _, _ ->
-                if (!isRestoringReport) scheduleRefresh()
-            }
         }
         onNChanged()
     }
@@ -2850,16 +2841,6 @@ class MainActivity : BaseActivity() {
             layerTypeSpinners[i].setSelection(0)
             setField(layerHeightFields[i], "")
         }
-        updateLayerTcuOption(i)
-    }
-
-    /** TCU is not a separate SYNOP genus; require an explicit observation when CL=2 is selected. */
-    private fun updateLayerTcuOption(i: Int) {
-        val check = layerTcuChecks[i]
-        val eligible = layerTypeSpinners[i].isEnabled && spinnerText(layerTypeSpinners[i]) == "CU2"
-        check.visibility = if (eligible) View.VISIBLE else View.GONE
-        check.isEnabled = eligible
-        if (!eligible) check.isChecked = false
     }
 
     /** h follows the lowest entered layer height unless the observer picks it by hand afterwards. */
@@ -2873,8 +2854,7 @@ class MainActivity : BaseActivity() {
         CloudTypes.CloudLayer(
             spinnerText(layerValueSpinners[i]),
             spinnerText(layerTypeSpinners[i]),
-            layerHeightFields[i].int(),
-            layerTcuChecks[i].isChecked
+            layerHeightFields[i].int()
         )
     }
 
@@ -3121,7 +3101,7 @@ class MainActivity : BaseActivity() {
         val unmappedCurrentWeather = selectedWw.any { MetarWeather.hasUnmappedCurrentWeather(it) }
         val skyObscured = n == "9"
         val lowOrConvective = validLayers.any { layer ->
-            cloudLayerPreventsCavok(layer.heightM, layer.typeLabel, layer.toweringCumulus)
+            cloudLayerPreventsCavok(layer.heightM, layer.typeLabel)
         }
         if (visM != null && visM >= 10000 && !lowOrConvective && weatherGroups.isEmpty() && !unmappedCurrentWeather && !skyObscured) {
             m.add("CAVOK")
@@ -3138,7 +3118,7 @@ class MainActivity : BaseActivity() {
                     m.add(MetarEncoder.cloudHeightGroupMeters(
                         MetarEncoder.cloudAmountCode(oktas),
                         l.heightM,
-                        MetarEncoder.metarCloudSuffix(l.typeLabel, l.toweringCumulus)
+                        MetarEncoder.metarCloudSuffix(l.typeLabel)
                     ))
                 }
             }
@@ -3154,7 +3134,6 @@ class MainActivity : BaseActivity() {
 }
 
 /** Returns whether an observed cloud layer disqualifies CAVOK. Cloud bases are in metres. */
-internal fun cloudLayerPreventsCavok(heightM: Int?, typeLabel: String, toweringCumulus: Boolean): Boolean {
-    return (heightM ?: 0) < 1500 ||
-        MetarEncoder.metarCloudSuffix(typeLabel, toweringCumulus).isNotEmpty()
+internal fun cloudLayerPreventsCavok(heightM: Int?, typeLabel: String): Boolean {
+    return (heightM ?: 0) < 1500 || MetarEncoder.metarCloudSuffix(typeLabel).isNotEmpty()
 }

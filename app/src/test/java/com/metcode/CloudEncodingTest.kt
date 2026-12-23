@@ -61,24 +61,25 @@ class CloudEncodingTest {
 
     @Test
     fun cloudBaseBelow1500MetresPreventsCavok() {
-        assertEquals(true, cloudLayerPreventsCavok(1499, "SC4", false))
+        assertEquals(true, cloudLayerPreventsCavok(1499, "SC4"))
     }
 
     @Test
     fun cloudBaseAt1500MetresAllowsCavokWhenOtherConditionsAreSatisfied() {
-        assertEquals(false, cloudLayerPreventsCavok(1500, "SC4", false))
+        assertEquals(false, cloudLayerPreventsCavok(1500, "SC4"))
     }
 
     @Test
     fun cloudBaseAbove1500MetresAllowsCavokWhenOtherConditionsAreSatisfied() {
-        assertEquals(false, cloudLayerPreventsCavok(1501, "SC4", false))
+        assertEquals(false, cloudLayerPreventsCavok(1501, "SC4"))
     }
 
     @Test
-    fun cbAndTcuPreventCavokRegardlessOfCloudBaseHeight() {
+    fun cu2Cb3AndCb9PreventCavokAtAnyCloudBaseHeight() {
         for (heightM in listOf(100, 1500, 3000)) {
-            assertEquals(true, cloudLayerPreventsCavok(heightM, "CB3", false))
-            assertEquals(true, cloudLayerPreventsCavok(heightM, "CU2", true))
+            assertEquals(true, cloudLayerPreventsCavok(heightM, "CU2"))
+            assertEquals(true, cloudLayerPreventsCavok(heightM, "CB3"))
+            assertEquals(true, cloudLayerPreventsCavok(heightM, "CB9"))
         }
     }
 
@@ -310,18 +311,23 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun synopCu2NeedsExplicitTcuObservationForMetarSuffix() {
-        assertEquals("", MetarEncoder.metarCloudSuffix("CU2"))
-        assertEquals("TCU", MetarEncoder.metarCloudSuffix("CU2", toweringCumulus = true))
+    fun synopCloudTypesMapToMetarConvectiveSuffixes() {
+        assertEquals("TCU", MetarEncoder.metarCloudSuffix("CU2"))
         assertEquals("CB", MetarEncoder.metarCloudSuffix("CB3"))
-        assertEquals("TCU", MetarEncoder.metarCloudSuffix("TCU"))
+        assertEquals("CB", MetarEncoder.metarCloudSuffix("CB9"))
+        assertEquals("", MetarEncoder.metarCloudSuffix("CU1"))
+        assertEquals("", MetarEncoder.metarCloudSuffix("SC4"))
+        assertEquals("", MetarEncoder.metarCloudSuffix("AS1"))
+
+        val synopCloud = CloudTypes.derive(listOf(CloudTypes.CloudLayer("1", "CU2", 1200)))
+        assertEquals(2, synopCloud.cl)
     }
 
     @Test
-    fun explicitlyObservedTcuIsRetainedAsAnAdditionalMetarCloudLayer() {
+    fun cu2IsSelectedAndEncodedAsTcuAutomatically() {
         val layers = listOf(
             CloudTypes.CloudLayer("1", "CU1", 900),
-            CloudTypes.CloudLayer("1", "CU2", 1200, toweringCumulus = true),
+            CloudTypes.CloudLayer("1", "CU2", 1200),
             CloudTypes.CloudLayer("2", "NS2", 2400)
         )
 
@@ -332,7 +338,7 @@ class CloudEncodingTest {
         assertEquals("FEW040TCU", MetarEncoder.cloudHeightGroupMeters(
             "FEW",
             1200,
-            MetarEncoder.metarCloudSuffix("CU2", toweringCumulus = true)
+            MetarEncoder.metarCloudSuffix("CU2")
         ))
     }
 

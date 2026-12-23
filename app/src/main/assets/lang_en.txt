@@ -381,4 +381,3 @@ splash_version = Version %s
 1097 | Less than 0.1 cm
 1098 | More than 400 cm
 1099 | Cannot be measured
-l_tcu = TCU observed

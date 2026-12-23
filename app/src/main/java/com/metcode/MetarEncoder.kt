@@ -94,7 +94,7 @@ object MetarEncoder {
         // CB and TCU are reported in addition to the three ordinary groups,
         // whether or not their amount met the normal layer-selection criteria.
         ordered.forEach { indexed ->
-            if (metarCloudSuffix(indexed.value.typeLabel, indexed.value.toweringCumulus).isNotEmpty()) {
+            if (metarCloudSuffix(indexed.value.typeLabel).isNotEmpty()) {
                 selectedOriginalIndexes += indexed.index
             }
         }
@@ -134,17 +134,14 @@ object MetarEncoder {
     }
 
     /**
-     * Maps the entered SYNOP cloud genus and the observer's separate TCU flag
-     * to the METAR suffix. WMO CL=2 does not distinguish mediocris from
-     * congestus, so CU2 alone must not be encoded as TCU.
+     * Maps SYNOP cloud type labels to METAR convective suffixes. CU2 is
+     * reported as TCU; CB3 and CB9 are reported as CB.
      */
-    fun metarCloudSuffix(synopCloudTypeLabel: String, toweringCumulus: Boolean = false): String {
+    fun metarCloudSuffix(synopCloudTypeLabel: String): String {
         val label = synopCloudTypeLabel.uppercase()
         return when {
+            label == "CU2" -> "TCU"
             label.startsWith("CB") -> "CB"
-            // WMO CL=2 includes both Cumulus mediocris and congestus;
-            // require an explicit observer selection for a TCU suffix.
-            toweringCumulus || label.contains("TCU") -> "TCU"
             else -> ""
         }
     }
