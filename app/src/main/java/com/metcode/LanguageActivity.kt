@@ -97,25 +97,28 @@ class LanguageActivity : BaseActivity() {
         stationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(6), dp(8), dp(6), dp(8))
             background = glassBackground(isSelected = false)
         }
         stationHintView = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTypeface(typeface, Typeface.NORMAL)
             setTextColor(Color.parseColor("#F2FFFFFF"))
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            maxLines = 2
+            setSingleLine(true)
+            maxLines = 1
             includeFontPadding = false
-            setPadding(dp(8), 0, dp(8), 0)
+            setPadding(dp(2), 0, dp(2), 0)
             isClickable = false
             isFocusable = false
+        }
+        stationHintView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            sizeStationHintToFit()
         }
         stationField = BidirectionalDeleteAutoCompleteTextView(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(dp(8), 0, dp(8), 0)
+            setPadding(dp(2), 0, dp(2), 0)
             background = null
             minHeight = dp(48)
             isSingleLine = true
@@ -140,9 +143,7 @@ class LanguageActivity : BaseActivity() {
                 Gravity.CENTER_VERTICAL
             ))
         }
-        stationRow.addView(stationInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            setMargins(dp(3), 0, dp(3), 0)
-        })
+        stationRow.addView(stationInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         gpsButton = ImageView(this).apply {
             setImageResource(R.drawable.ic_pin)
             imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@LanguageActivity, R.color.primary))
@@ -250,6 +251,7 @@ class LanguageActivity : BaseActivity() {
             stationHintView.textDirection = if (fa) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
             stationHintView.gravity = Gravity.CENTER_VERTICAL or Gravity.START
             stationHintView.text = stationHintLines()
+            sizeStationHintToFit()
             stationHintView.visibility = if (stationField.text.isNullOrEmpty()) View.VISIBLE else View.INVISIBLE
             stationAdapter = StationNameAdapter(
                 this,
@@ -295,9 +297,35 @@ class LanguageActivity : BaseActivity() {
         stationHintView.visibility = View.INVISIBLE
     }
 
+    private fun sizeStationHintToFit() {
+        if (!::stationHintView.isInitialized || stationHintView.width <= 0) return
+        val text = stationHintView.text ?: return
+        val availableWidth = stationHintView.width - stationHintView.paddingLeft - stationHintView.paddingRight
+        if (availableWidth <= 0) return
+
+        val paint = android.text.TextPaint(stationHintView.paint)
+        val selectedQuarterSp = (56 downTo 32).firstOrNull { quarterSp ->
+            val sizePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                quarterSp / 4f,
+                resources.displayMetrics
+            )
+            paint.textSize = sizePx
+            paint.measureText(text, 0, text.length) <= availableWidth
+        } ?: 32
+        val selectedSizePx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            selectedQuarterSp / 4f,
+            resources.displayMetrics
+        )
+        if (kotlin.math.abs(stationHintView.textSize - selectedSizePx) > 0.1f) {
+            stationHintView.setTextSize(TypedValue.COMPLEX_UNIT_PX, selectedSizePx)
+        }
+    }
+
     private fun stationHintLines(): String =
-        if (selected == "fa") "نام ایستگاه را تایپ کنید\nیا نماد GPS را انتخاب نمایید"
-        else "Type station name or\nselect GPS icon"
+        if (selected == "fa") "نام ایستگاه را تایپ کنید یا نماد GPS را انتخاب نمایید"
+        else "Type station name or select GPS icon"
 
     private fun stationDisplayNames(): List<String> = StationData.names.indices.map { index ->
         stationDisplayName(index, selected)
