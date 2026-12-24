@@ -45,7 +45,7 @@ class LanguageActivity : BaseActivity() {
 
         val d = resources.displayMetrics.density
         fun dp(x: Int) = (x * d).toInt()
-        val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+        val version = AppVersion.get(this)
         val blue = Color.parseColor("#1565C0")
         fun glassBackground(isSelected: Boolean, radiusDp: Int = 18) = GradientDrawable().apply {
             cornerRadius = dp(radiusDp).toFloat()

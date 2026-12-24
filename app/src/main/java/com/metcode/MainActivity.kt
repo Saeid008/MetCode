@@ -828,6 +828,10 @@ class MainActivity : BaseActivity() {
         Linkify.addLinks(binding.tvAboutContent, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
         binding.tvAboutContent.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         binding.tvAboutContent.setLinkTextColor(ContextCompat.getColor(this, R.color.primary))
+        binding.tvAboutVersion.text = String.format(Locale.US,
+            if (Lang.isFa(this)) "نسخه %s" else "Version %s",
+            AppVersion.get(this))
+        Style.font(this, binding.tvAboutVersion)
         binding.tvUpdateTitle.text = T("app_name")
         binding.tvUpdateCardTitle.text = Td("menu_update", "Update App", "به‌روزرسانی برنامه")
         binding.tvUpdateInstalled.text = String.format(Locale.US,

@@ -64,7 +64,7 @@ class SplashActivity : BaseActivity() {
             gravity = Gravity.CENTER
         }
         val version = TextView(this).apply {
-            val v = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+            val v = AppVersion.get(this@SplashActivity)
             val f = if (Lang.hasKey(this@SplashActivity, "splash_version")) Lang.t(this@SplashActivity, "splash_version")
                     else if (Lang.isFa(this@SplashActivity)) "\u0646\u0633\u062E\u0647 %s" else "Version %s"
             text = String.format(Locale.US, f, v)

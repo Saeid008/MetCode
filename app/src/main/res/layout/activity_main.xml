@@ -88,6 +88,7 @@
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 <TextView android:id="@+id/tvAboutContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_dark" android:textSize="15sp" android:lineSpacingExtra="5dp" android:gravity="start" android:linksClickable="true"/>
+<TextView android:id="@+id/tvAboutVersion" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:textColor="@color/label_gray" android:textSize="14sp" android:gravity="start"/>
 </LinearLayout>
 </LinearLayout>
 </LinearLayout>

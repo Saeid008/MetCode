@@ -51,9 +51,8 @@ object Updater {
 
     private class UpdateException(val reason: String) : Exception(reason)
 
-    @Suppress("DEPRECATION")
     fun currentVersion(a: Activity): String {
-        return a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "0"
+        return AppVersion.get(a).ifEmpty { "0" }
     }
 
     fun check(a: Activity, listener: Listener) {
