@@ -359,18 +359,18 @@ splash_version = Version %s
 1 | m/s (from anemometer)
 
 [ir]
-1 | Whether precipitation exists or not, group 6RRRTR is included in Section 1
-2 | Group 6RRRTR is included in Section 3 and precipitation exists
-3 | Group 6RRRTR is not included in Section 1 or 3 because there is no precipitation, and is omitted (currently not used in Iran)
-4 | Group 6RRRTR is not included in Section 1 or 3 because there is no regional requirement, and is omitted
+1 | Whether precipitation exists or not, precipitation group(6RRRTR) is included in Section 1
+2 | precipitation group(6RRRTR) is included in Section 3 and precipitation will report
+3 | precipitation group(6RRRTR) is not included in Section 1 or 3 because there is no precipitation, and is omitted (currently not used in Iran)
+4 | precipitation group(6RRRTR) is not included in Section 1 or 3 because there is no requirement, and is omitted
 
 [ix]
-1 | Station is non-automatic and group 7wwW1W2 is included in the report (a present or past weather phenomenon existed)
-2 | Station is non-automatic and group 7wwW1W2 is omitted from the report
-3 | Station is non-automatic and group 7wwW1W2 is omitted (observation not made or information not available)
-4 | Station is automatic and group 7wawa// is included in the report (a phenomenon existed at the present or past time)
-5 | Station is automatic and group 7wawa// is omitted (no significant phenomenon exists)
-6 | Station is automatic and group 7wawa// is omitted (observation not made or information not available)
+1 | Station is non-automatic and group phenomenon(7wwW1W2) is included in the report (a present or past weather phenomenon existed)
+2 | Station is non-automatic and group phenomenon(7wwW1W2) is omitted from the report
+3 | Station is non-automatic and group phenomenon(7wwW1W2) is omitted (observation not made or information not available)
+4 | Station is automatic and group phenomenon(7wawa//) is included in the report (a phenomenon existed at the present or past time)
+5 | Station is automatic and group phenomenon(7wawa//) is omitted (no significant phenomenon exists)
+6 | Station is automatic and group phenomenon(7wawa//) is omitted (observation not made or sensor information not available)
 
 [total]
 997 | Less than 0.5 cm
