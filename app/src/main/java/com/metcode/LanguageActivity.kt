@@ -31,7 +31,10 @@ class LanguageActivity : BaseActivity() {
     private var selectedStationName: String? = null
     private lateinit var stationRow: LinearLayout
     private lateinit var stationField: BidirectionalDeleteAutoCompleteTextView
+    private lateinit var stationHintView: TextView
     private lateinit var gpsButton: ImageView
+    private var stationDropdownRequestPending = false
+    private var lastDropdownRequestAt = 0L
     private lateinit var stationAdapter: StationNameAdapter
     private lateinit var stationLocator: StationLocationPicker
 
@@ -97,8 +100,20 @@ class LanguageActivity : BaseActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = glassBackground(isSelected = false)
         }
+        stationHintView = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, Typeface.NORMAL)
+            setTextColor(Color.parseColor("#F2FFFFFF"))
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            maxLines = 2
+            includeFontPadding = false
+            setPadding(dp(8), 0, dp(8), 0)
+            isClickable = false
+            isFocusable = false
+        }
         stationField = BidirectionalDeleteAutoCompleteTextView(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setPadding(dp(8), 0, dp(8), 0)
             background = null
@@ -107,13 +122,25 @@ class LanguageActivity : BaseActivity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             setTypeface(typeface, Typeface.NORMAL)
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.WHITE)
-            threshold = 1
-            dropDownHeight = ViewGroup.LayoutParams.WRAP_CONTENT
-            setDropDownBackgroundDrawable(ContextCompat.getDrawable(this@LanguageActivity, R.color.popup_bg))
+            threshold = 0
+            dropDownHeight = dp(320)
+            setDropDownBackgroundDrawable(
+                ContextCompat.getDrawable(this@LanguageActivity, R.drawable.bg_language_station_popup)
+            )
             contentDescription = stationText("hint_station")
         }
-        stationRow.addView(stationField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        val stationInput = FrameLayout(this).apply {
+            addView(stationHintView, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            addView(stationField, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL
+            ))
+        }
+        stationRow.addView(stationInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             setMargins(dp(3), 0, dp(3), 0)
         })
         gpsButton = ImageView(this).apply {
@@ -139,21 +166,19 @@ class LanguageActivity : BaseActivity() {
         })
         col.addView(stationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        stationAdapter = StationNameAdapter(this, stationDisplayNames())
+        stationAdapter = StationNameAdapter(
+            this,
+            stationDisplayNames(),
+            R.layout.language_station_dropdown_item
+        )
         stationField.setAdapter(stationAdapter)
         stationField.setDropDownWidth(minOf(
             dp(320),
             resources.displayMetrics.widthPixels - dp(48)
         ))
-        stationField.setOnClickListener {
-            if (!stationField.isPopupShowing) {
-                stationAdapter.filter.filter("") { stationField.showDropDown() }
-            }
-        }
+        stationField.setOnClickListener { openStationDropdown() }
         stationField.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !stationField.isPopupShowing) {
-                stationAdapter.filter.filter("") { stationField.showDropDown() }
-            }
+            if (hasFocus) openStationDropdown()
         }
         stationField.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -163,6 +188,7 @@ class LanguageActivity : BaseActivity() {
                 if (selectedStationName != null && current != selectedStationDisplayName()) {
                     selectedStationName = null
                 }
+                stationHintView.visibility = if (current.isEmpty()) View.VISIBLE else View.INVISIBLE
             }
         })
         stationField.onItemClickListener = AdapterView.OnItemClickListener { _, _, position, _ ->
@@ -217,10 +243,19 @@ class LanguageActivity : BaseActivity() {
             root.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             stationRow.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             stationField.textDirection = if (fa) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-            stationField.hint = stationText("hint_station")
+            stationField.hint = ""
             stationField.contentDescription = stationText("hint_station")
             stationField.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            stationAdapter = StationNameAdapter(this, stationDisplayNames())
+            stationHintView.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            stationHintView.textDirection = if (fa) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            stationHintView.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            stationHintView.text = stationHintLines()
+            stationHintView.visibility = if (stationField.text.isNullOrEmpty()) View.VISIBLE else View.INVISIBLE
+            stationAdapter = StationNameAdapter(
+                this,
+                stationDisplayNames(),
+                R.layout.language_station_dropdown_item
+            )
             stationField.setAdapter(stationAdapter)
             if (selectedStationName != null) {
                 stationField.setText(selectedStationDisplayName(), false)
@@ -241,10 +276,28 @@ class LanguageActivity : BaseActivity() {
         renderer()
     }
 
+    private fun openStationDropdown() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (stationDropdownRequestPending || now - lastDropdownRequestAt < 160L) return
+        lastDropdownRequestAt = now
+        stationDropdownRequestPending = true
+        stationAdapter.filter.filter("") {
+            stationField.post {
+                stationDropdownRequestPending = false
+                if (!isFinishing && stationField.hasFocus()) stationField.showDropDown()
+            }
+        }
+    }
+
     private fun setSelectedStation(name: String) {
         selectedStationName = name
         stationField.setText(selectedStationDisplayName(), false)
+        stationHintView.visibility = View.INVISIBLE
     }
+
+    private fun stationHintLines(): String =
+        if (selected == "fa") "نام ایستگاه را تایپ کنید\nیا نماد GPS را انتخاب نمایید"
+        else "Type station name or\nselect GPS icon"
 
     private fun stationDisplayNames(): List<String> = StationData.names.indices.map { index ->
         stationDisplayName(index, selected)
@@ -281,7 +334,11 @@ class LanguageActivity : BaseActivity() {
     }
 
     private fun stationText(key: String): String = when (key) {
-        "hint_station" -> if (selected == "fa") "انتخاب ایستگاه" else "Select station"
+        "hint_station" -> if (selected == "fa") {
+            "نام ایستگاه را تایپ کنید یا نماد GPS را انتخاب نمایید"
+        } else {
+            "Type station name or select GPS icon"
+        }
         "gps_button_description" -> if (selected == "fa") "یافتن نزدیک‌ترین ایستگاه با GPS" else "Find nearest station using GPS"
         else -> key
     }

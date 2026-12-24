@@ -17,7 +17,8 @@ import java.util.Locale
  */
 class StationNameAdapter(
     context: Context,
-    stationNames: List<String>
+    stationNames: List<String>,
+    private val rowLayoutRes: Int = R.layout.spinner_dropdown_item
 ) : BaseAdapter(), Filterable {
 
     private val inflater = LayoutInflater.from(context)
@@ -44,7 +45,12 @@ class StationNameAdapter(
 
     private fun createRow(position: Int, convertView: View?, parent: ViewGroup): View {
         val row = (convertView as? TextView)
-            ?: inflater.inflate(R.layout.spinner_dropdown_item, parent, false) as TextView
+            ?: inflater.inflate(rowLayoutRes, parent, false) as TextView
+        if (rowLayoutRes == R.layout.language_station_dropdown_item) {
+            row.layoutDirection = parent.layoutDirection
+            row.textDirection = parent.textDirection
+            row.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }
         row.text = getItem(position).orEmpty()
         return row
     }
