@@ -19,6 +19,7 @@
     <color name="popup_bg">#1B2C45</color>
     <color name="header_start">#0B3A82</color>
     <color name="header_end">#1253A8</color>
+    <color name="header_foreground">#FFFFFF</color>
     <color name="chip_text">#E8F0FA</color>
 
 </resources>
