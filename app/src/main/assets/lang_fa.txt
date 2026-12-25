@@ -190,12 +190,12 @@ splash_version = نسخه %s
 
 station_list_update = به‌روزرسانی فهرست ایستگاه‌ها
 station_list_updating = در حال دریافت فهرست ایستگاه‌ها...
-station_list_checking = در حال دریافت آخرین فهرست از GitHub...
-station_list_update_success = فهرست ایستگاه‌ها با موفقیت به‌روز شد. تعداد ایستگاه‌ها: %1$d
-station_list_update_unchanged = فهرست ایستگاه‌ها به‌روز است. تعداد ایستگاه‌ها: %1$d
-station_list_update_failed = دریافت فهرست ایستگاه‌ها ناموفق بود. فهرست قبلی حفظ شد.
+station_list_checking = در حال بررسی فهرست ایستگاه‌ها...
+station_list_update_success = فهرست ایستگاه‌ها به‌روز شد
+station_list_update_unchanged = فهرست ایستگاه‌ها به‌روز است
+station_list_update_failed = به‌روزرسانی ناموفق بود؛ فهرست قبلی حفظ شد
 station_list_last_updated = آخرین به‌روزرسانی موفق: %1$s
-station_list_builtin = از فهرست داخلی برنامه استفاده می‌شود؛ هنوز به‌روزرسانی اینترنتی انجام نشده است.
+station_list_builtin = در حال استفاده از فهرست ایستگاه‌ها
 
 [a3]
 0 | افزایش سپس کاهش (اکنون بالاتر یا برابر سه ساعت پیش)

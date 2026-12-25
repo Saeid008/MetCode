@@ -42,7 +42,6 @@ class LanguageActivity : BaseActivity() {
     private lateinit var stationCatalogUpdater: StationCatalogUpdater
     private lateinit var stationCatalogCard: LinearLayout
     private lateinit var stationCatalogIcon: ImageView
-    private lateinit var stationCatalogLabel: TextView
     private lateinit var stationCatalogStatus: TextView
     private var stationCatalogUpdateRunning = false
     private var selectedStationWmo: String? = null
@@ -185,11 +184,11 @@ class LanguageActivity : BaseActivity() {
         stationCatalogCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setPadding(dp(12), dp(4), dp(12), dp(4))
             background = RippleDrawable(
                 ColorStateList.valueOf(Color.parseColor("#55FFFFFF")),
                 GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat()
+                    cornerRadius = dp(14).toFloat()
                     setColor(Color.parseColor("#24FFFFFF"))
                     setStroke(dp(1), Color.parseColor("#66FFFFFF"))
                 },
@@ -205,35 +204,25 @@ class LanguageActivity : BaseActivity() {
             imageTintList = ColorStateList.valueOf(Color.WHITE)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        stationCatalogLabel = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-        }
         stationCatalogStatus = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             setTextColor(Color.parseColor("#E6FFFFFF"))
             gravity = Gravity.CENTER
-            maxLines = 2
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
         }
-        val catalogTextColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        catalogTextColumn.addView(stationCatalogLabel)
-        catalogTextColumn.addView(stationCatalogStatus, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(2) })
-        stationCatalogCard.addView(stationCatalogIcon, LinearLayout.LayoutParams(dp(23), dp(23)).apply {
-            marginEnd = dp(10)
+        stationCatalogCard.addView(stationCatalogIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+            marginEnd = dp(8)
         })
-        stationCatalogCard.addView(catalogTextColumn)
+        stationCatalogCard.addView(stationCatalogStatus, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
         col.addView(stationCatalogCard, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(36)
         ).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(10)
+            topMargin = dp(6)
         })
 
         stationAdapter = StationNameAdapter(
@@ -343,13 +332,12 @@ class LanguageActivity : BaseActivity() {
                 stationField.text.clear()
             }
             gpsButton.contentDescription = stationText("gps_button_description")
-            stationCatalogLabel.text = stationText("station_list_update")
-            stationCatalogCard.contentDescription = stationCatalogLabel.text
             if (!stationCatalogUpdateRunning) {
-                stationCatalogStatus.text = stationCatalogLastUpdatedLabel()
+                stationCatalogStatus.text = stationText("station_list_builtin")
             } else {
                 stationCatalogStatus.text = stationText("station_list_checking")
             }
+            stationCatalogCard.contentDescription = stationCatalogStatus.text
             stationCatalogCard.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             for ((code, c) in cards) {
                 val on = hasSelectedLanguage && code == selected
@@ -367,14 +355,6 @@ class LanguageActivity : BaseActivity() {
         startStationCatalogUpdate()
     }
 
-    private fun stationCatalogLastUpdatedLabel(timestampMillis: Long = stationCatalogUpdater.lastUpdatedAt()): String {
-        if (timestampMillis <= 0L) return stationText("station_list_builtin")
-        val formatted = java.text.DateFormat.getDateTimeInstance(
-            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
-        ).format(java.util.Date(timestampMillis))
-        return String.format(java.util.Locale.US, stationText("station_list_last_updated"), formatted)
-    }
-
     private fun startStationCatalogUpdate() {
         if (stationCatalogUpdateRunning) return
         stationCatalogUpdateRunning = true
@@ -385,7 +365,6 @@ class LanguageActivity : BaseActivity() {
 
         stationCatalogCard.isEnabled = false
         stationCatalogCard.alpha = 0.65f
-        stationCatalogLabel.text = stationText("station_list_updating")
         stationCatalogStatus.text = stationText("station_list_checking")
 
         stationCatalogUpdater.update { result ->
@@ -394,7 +373,6 @@ class LanguageActivity : BaseActivity() {
 
             stationCatalogCard.isEnabled = true
             stationCatalogCard.alpha = 1f
-            stationCatalogLabel.text = stationText("station_list_update")
 
             val queryChanged = stationField.text?.toString().orEmpty() != previousQuery
             val selectedRecord = selectedStationName?.let { StationData.recordForName(it) }
@@ -426,14 +404,13 @@ class LanguageActivity : BaseActivity() {
 
             stationCatalogStatus.text = when (result.status) {
                 StationCatalogUpdateStatus.UPDATED ->
-                    String.format(java.util.Locale.US, stationText("station_list_update_success"), result.stationCount) +
-                        "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                    stationText("station_list_update_success")
                 StationCatalogUpdateStatus.UNCHANGED ->
-                    String.format(java.util.Locale.US, stationText("station_list_update_unchanged"), result.stationCount) +
-                        "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                    stationText("station_list_update_unchanged")
                 StationCatalogUpdateStatus.FAILED ->
-                    stationText("station_list_update_failed") + "\n" + stationCatalogLastUpdatedLabel()
+                    stationText("station_list_update_failed")
             }
+            stationCatalogCard.contentDescription = stationCatalogStatus.text
         }
     }
 
