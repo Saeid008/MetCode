@@ -32,7 +32,7 @@ about_text = هواکد (MetCode) توسط دیده بان ۴۰۸۲۷ با هد�
 
 برای ارسال پیشنهاد گزارش خطا یا درخواست قابلیت های جدید می توانید از راه های زیر استفاده کنید:
 
-مخزن پروه: https://github.com/Saeid008/MetCode
+مخزن پروژه: https://github.com/Saeid008/MetCode
 گزارش خطا و پیشنهادها: https://github.com/Saeid008/MetCode/issues/new
 ایمیل: mo.sa.sarabandi@gmail.com
 update_card_title = به‌روزرسانی برنامه
