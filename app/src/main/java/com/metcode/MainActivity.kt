@@ -2479,8 +2479,8 @@ class MainActivity : BaseActivity() {
             if (h == 6 || h < 0) T("g_snow")
             else Td("g_snow_sm", "Group 4Esss (E' & Snow Depth) 9SPSPSPSP (Height of Fresh Snow)", "\u06AF\u0631\u0648\u0647 4Esss (E' \u0648 \u0627\u0631\u062A\u0641\u0627\u0639 \u0628\u0631\u0641) 9SPSPSPSP (\u0627\u0631\u062A\u0641\u0627\u0639 \u0628\u0631\u0641 \u062A\u0627\u0632\u0647)"))
         val ir = spinnerText(binding.spIR).toIntOrNull()
-        // Group 6 is not used for SI (IR=4); SN uses 1-hour rain and SM uses 6-hour rain.
-        show(binding.secRainGroup, ir != 4)
+        // Group 6 (6RRRTr) is not used when IR=3 or SI (IR=4); SN uses 1-hour rain and SM uses 6-hour rain.
+        show(binding.secRainGroup, ir != 3 && ir != 4)
         show(box(binding.etR1h), ir == 2)
         show(box(binding.etR6h), ir == 1 && sm)
         // Group 7R24R24R24R24 is available only at standard SM/SI synoptic hours.
