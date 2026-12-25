@@ -54,7 +54,9 @@ import android.widget.Spinner
 import android.widget.Toast
 import com.metcode.databinding.ActivityMainBinding
 import java.io.File
+import java.text.DateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
@@ -66,6 +68,9 @@ class MainActivity : BaseActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var codeStore: StationCodeStore
     private lateinit var history: HistoryStore
+    private lateinit var stationAdapter: StationNameAdapter
+    private lateinit var stationCatalogUpdater: StationCatalogUpdater
+    private var stationCatalogUpdateRunning = false
     private val autoFilled = HashMap<String, String>()
     private var editingReportId: Long? = null
     private var editingReportKind: String? = null
@@ -811,6 +816,7 @@ class MainActivity : BaseActivity() {
         for (f in listOf(binding.etT12, binding.etP1, binding.etP2, binding.etP3)) f.setTextSize(TypedValue.COMPLEX_UNIT_SP, Style.size(this, "size_input", 14f) - 2f)
         setupMinMx()
         binding.btnSaveStation.setOnClickListener { saveStation() }
+        setupStationCatalogUpdate()
         binding.navReports.setOnClickListener { showPageId(1) }
         binding.tvNavReports.text = Td("nav_reports", "Reports", "گزارش‌ها")
         binding.btnSaveReport.text = Td("btn_save_report", "Save report", "ذخیره گزارش")
@@ -1939,9 +1945,9 @@ class MainActivity : BaseActivity() {
 
     private fun setupStation() {
         val displayNames = StationData.names.map(::stationNameOnly)
-        val adapter = StationNameAdapter(this, displayNames)
+        stationAdapter = StationNameAdapter(this, displayNames)
         binding.actvStation.threshold = 1
-        binding.actvStation.setAdapter(adapter)
+        binding.actvStation.setAdapter(stationAdapter)
         val stationDropDownWidth = minOf(
             (320 * resources.displayMetrics.density).toInt(),
             resources.displayMetrics.widthPixels - (24 * resources.displayMetrics.density).toInt()
@@ -1950,19 +1956,17 @@ class MainActivity : BaseActivity() {
         applyDropdownPopupBackground(binding.actvStation)
         binding.actvStation.setOnClickListener {
             if (!binding.actvStation.isPopupShowing) {
-                adapter.filter.filter("") { binding.actvStation.showDropDown() }
+                stationAdapter.filter.filter("") { binding.actvStation.showDropDown() }
             }
         }
         binding.actvStation.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus && !binding.actvStation.isPopupShowing) {
-                adapter.filter.filter("") { binding.actvStation.showDropDown() }
+                stationAdapter.filter.filter("") { binding.actvStation.showDropDown() }
             }
         }
-        binding.actvStation.setOnItemClickListener { parent, _, position, _ ->
-            val displayName = parent.getItemAtPosition(position) as String
-            val stationIndex = displayNames.indexOf(displayName)
-            if (stationIndex < 0) return@setOnItemClickListener
-            val name = StationData.names[stationIndex]
+        binding.actvStation.setOnItemClickListener { _, _, position, _ ->
+            val stationIndex = stationAdapter.sourceIndexAt(position) ?: return@setOnItemClickListener
+            val name = StationData.names.getOrNull(stationIndex) ?: return@setOnItemClickListener
             loadStationForReport(name)
             autofillFromHistory()
             handle(Trigger.BAR)
@@ -1977,6 +1981,139 @@ class MainActivity : BaseActivity() {
         binding.etMetarCode.addTextChangedListener(watcher {
             if (selectedStationName.isNotEmpty()) codeStore.setMetarCode(selectedStationName, binding.etMetarCode.text.toString())
         })
+    }
+
+    /** Configures the bilingual manual updater shown on the Station settings page. */
+    private fun setupStationCatalogUpdate() {
+        stationCatalogUpdater = StationCatalogUpdater(this)
+        Style.font(this, binding.btnUpdateStationList)
+        Style.font(this, binding.tvStationUpdateStatus)
+        binding.btnUpdateStationList.text = T("station_list_update")
+        binding.tvStationUpdateStatus.text = stationCatalogLastUpdatedLabel()
+        binding.btnUpdateStationList.setOnClickListener {
+            if (stationCatalogUpdateRunning) return@setOnClickListener
+
+            stationCatalogUpdateRunning = true
+            val previousRecord = StationData.recordForName(selectedStationName)
+            binding.btnUpdateStationList.isEnabled = false
+            binding.btnUpdateStationList.alpha = 0.6f
+            binding.btnUpdateStationList.text = T("station_list_updating")
+            binding.tvStationUpdateStatus.text = T("station_list_checking")
+
+            stationCatalogUpdater.update { result ->
+                stationCatalogUpdateRunning = false
+                binding.btnUpdateStationList.isEnabled = true
+                binding.btnUpdateStationList.alpha = 1f
+                binding.btnUpdateStationList.text = T("station_list_update")
+
+                when (result.status) {
+                    StationCatalogUpdateStatus.UPDATED -> {
+                        refreshStationCatalogAfterUpdate(previousRecord)
+                        binding.tvStationUpdateStatus.text =
+                            String.format(Locale.US, T("station_list_update_success"), result.stationCount) +
+                                "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                    }
+                    StationCatalogUpdateStatus.UNCHANGED -> {
+                        refreshStationCatalogAfterUpdate(previousRecord)
+                        binding.tvStationUpdateStatus.text =
+                            String.format(Locale.US, T("station_list_update_unchanged"), result.stationCount) +
+                                "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                    }
+                    StationCatalogUpdateStatus.FAILED -> {
+                        binding.tvStationUpdateStatus.text =
+                            T("station_list_update_failed") + "\n" + stationCatalogLastUpdatedLabel()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stationCatalogLastUpdatedLabel(
+        timestampMillis: Long = stationCatalogUpdater.lastUpdatedAt()
+    ): String {
+        if (timestampMillis <= 0L) return T("station_list_builtin")
+        val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+            .format(Date(timestampMillis))
+        return String.format(Locale.US, T("station_list_last_updated"), formatted)
+    }
+
+    /**
+     * Refreshes the search list and preserves the current station and manually edited values.
+     * WMO is the stable identity, so renamed records can still be matched.
+     */
+    private fun refreshStationCatalogAfterUpdate(previousRecord: StationRecord?) {
+        stationAdapter.replaceNames(StationData.names.map(::stationNameOnly))
+        if (previousRecord == null) return
+
+        val updatedRecord = StationData.recordForWmo(previousRecord.wmo) ?: return
+        val oldName = previousRecord.name
+        val wasSelected = selectedStationName == oldName
+        val savedSynopCode = codeStore.getSynopCode(oldName)
+        val savedMetarCode = codeStore.getMetarCode(oldName)
+
+        if (updatedRecord.name != oldName) {
+            if (savedSynopCode.isNotBlank() && codeStore.getSynopCode(updatedRecord.name).isBlank()) {
+                codeStore.setSynopCode(updatedRecord.name, savedSynopCode)
+            }
+            if (savedMetarCode.isNotBlank() && codeStore.getMetarCode(updatedRecord.name).isBlank()) {
+                codeStore.setMetarCode(updatedRecord.name, savedMetarCode)
+            }
+            if (wasSelected) {
+                selectedStationName = updatedRecord.name
+                binding.actvStation.setText(stationNameOnly(updatedRecord.name), false)
+            }
+        }
+
+        val prefs = stationPrefs()
+        if ((prefs.getString("name", "") ?: "") == oldName) {
+            val editor = prefs.edit().putString("name", updatedRecord.name)
+            val storedHeight = prefs.getString("height", "")?.toDoubleOrNull()
+            val storedLat = prefs.getString("lat", "")?.toDoubleOrNull()
+            val storedLon = prefs.getString("lon", "")?.toDoubleOrNull()
+            if (storedHeight != null && abs(storedHeight - previousRecord.elevationM) < 0.0001) {
+                editor.putString("height", updatedRecord.elevationM.toString())
+            }
+            if (storedLat != null && abs(storedLat - previousRecord.latitude) < 0.000001) {
+                editor.putString("lat", updatedRecord.latitude.toString())
+            }
+            if (storedLon != null && abs(storedLon - previousRecord.longitude) < 0.000001) {
+                editor.putString("lon", updatedRecord.longitude.toString())
+            }
+            if ((prefs.getString("wmo", "") ?: "") == previousRecord.wmo) {
+                editor.putString("wmo", updatedRecord.wmo)
+            }
+            if ((prefs.getString("icao", "") ?: "").equals(previousRecord.icao, true)) {
+                editor.putString("icao", updatedRecord.icao)
+            }
+            editor.apply()
+        }
+
+        if (wasSelected) {
+            if (binding.etHeight.num()?.let { abs(it - previousRecord.elevationM) < 0.0001 } == true) {
+                setField(binding.etHeight, updatedRecord.elevationM.toString())
+            }
+            if (binding.etLatN.num()?.let { abs(it - previousRecord.latitude) < 0.000001 } == true) {
+                setField(binding.etLatN, updatedRecord.latitude.toString())
+            }
+            if (binding.etLonE.num()?.let { abs(it - previousRecord.longitude) < 0.000001 } == true) {
+                setField(binding.etLonE, updatedRecord.longitude.toString())
+            }
+            if (binding.etSynopCode.text.toString().trim() == previousRecord.wmo && savedSynopCode.isBlank()) {
+                setField(binding.etSynopCode, updatedRecord.wmo)
+            }
+            if (binding.etMetarCode.text.toString().trim().equals(previousRecord.icao, true) && savedMetarCode.isBlank()) {
+                setField(binding.etMetarCode, updatedRecord.icao)
+            }
+            selectedHeight = binding.etHeight.num() ?: selectedHeight
+            binding.etLatN.num()?.let {
+                selectedLatDeg = kotlin.math.floor(it)
+                selectedLatMin = (it - selectedLatDeg) * 60.0
+            }
+            lastAutoMinMaxRegionStation = null
+            updateMinMaxRegionCodeForStation()
+            updateInfoCards()
+            scheduleRefresh()
+        }
     }
 
     // ------------------------------------------------------------ private station location lookup

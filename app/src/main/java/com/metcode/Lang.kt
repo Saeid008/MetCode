@@ -82,6 +82,7 @@ object Lang {
 /** Every screen extends this so it opens in the chosen language and direction. */
 open class BaseActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) {
+        StationData.loadCached(newBase)
         super.attachBaseContext(Lang.wrap(newBase))
     }
 }

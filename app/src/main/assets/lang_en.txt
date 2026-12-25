@@ -188,6 +188,15 @@ type_sn = SN (hourly)
 splash_text = Made by Observer 40827
 splash_version = Version %s
 
+station_list_update = Update station list
+station_list_updating = Updating station list...
+station_list_checking = Downloading the latest station list from GitHub...
+station_list_update_success = Station list updated successfully. Available stations: %1$d
+station_list_update_unchanged = The station list is already up to date. Available stations: %1$d
+station_list_update_failed = Could not update the station list. Your previous station list has been kept.
+station_list_last_updated = Last successful update: %1$s
+station_list_builtin = The built-in station list is in use. No online update has been applied yet.
+
 [a3]
 0 | Increasing, then decreasing (now higher or equal to 3 h ago)
 1 | Increasing, then steady; or increasing slowly
