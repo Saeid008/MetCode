@@ -39,11 +39,19 @@ class LanguageActivity : BaseActivity() {
     private var lastDropdownRequestAt = 0L
     private lateinit var stationAdapter: StationNameAdapter
     private lateinit var stationLocator: StationLocationPicker
+    private lateinit var stationCatalogUpdater: StationCatalogUpdater
+    private lateinit var stationCatalogCard: LinearLayout
+    private lateinit var stationCatalogIcon: ImageView
+    private lateinit var stationCatalogLabel: TextView
+    private lateinit var stationCatalogStatus: TextView
+    private var stationCatalogUpdateRunning = false
+    private var selectedStationWmo: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Lang.isChosen(this)) { openNext(); return }
         selected = if (phoneLanguage() == "fa") "fa" else "en"
+        stationCatalogUpdater = StationCatalogUpdater(this)
 
         val d = resources.displayMetrics.density
         fun dp(x: Int) = (x * d).toInt()
@@ -173,6 +181,61 @@ class LanguageActivity : BaseActivity() {
         })
         col.addView(stationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // Translucent glass action directly below the station-name field.
+        stationCatalogCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#55FFFFFF")),
+                GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.parseColor("#24FFFFFF"))
+                    setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+                },
+                null
+            )
+            isClickable = true
+            isFocusable = true
+            contentDescription = if (selected == "fa") "به‌روزرسانی فهرست ایستگاه‌ها" else "Update station list"
+            setOnClickListener { startStationCatalogUpdate() }
+        }
+        stationCatalogIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_refresh)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        stationCatalogLabel = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+        stationCatalogStatus = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextColor(Color.parseColor("#E6FFFFFF"))
+            gravity = Gravity.CENTER
+            maxLines = 2
+        }
+        val catalogTextColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        catalogTextColumn.addView(stationCatalogLabel)
+        catalogTextColumn.addView(stationCatalogStatus, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2) })
+        stationCatalogCard.addView(stationCatalogIcon, LinearLayout.LayoutParams(dp(23), dp(23)).apply {
+            marginEnd = dp(10)
+        })
+        stationCatalogCard.addView(catalogTextColumn)
+        col.addView(stationCatalogCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(10)
+        })
+
         stationAdapter = StationNameAdapter(
             this,
             stationDisplayNames(),
@@ -194,6 +257,7 @@ class LanguageActivity : BaseActivity() {
                 val current = s?.toString().orEmpty()
                 if (selectedStationName != null && current != selectedStationDisplayName()) {
                     selectedStationName = null
+                    selectedStationWmo = null
                 }
                 stationHintView.visibility = if (current.isEmpty()) View.VISIBLE else View.INVISIBLE
                 updateContinueState()
@@ -279,6 +343,14 @@ class LanguageActivity : BaseActivity() {
                 stationField.text.clear()
             }
             gpsButton.contentDescription = stationText("gps_button_description")
+            stationCatalogLabel.text = stationText("station_list_update")
+            stationCatalogCard.contentDescription = stationCatalogLabel.text
+            if (!stationCatalogUpdateRunning) {
+                stationCatalogStatus.text = stationCatalogLastUpdatedLabel()
+            } else {
+                stationCatalogStatus.text = stationText("station_list_checking")
+            }
+            stationCatalogCard.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             for ((code, c) in cards) {
                 val on = hasSelectedLanguage && code == selected
                 c.first.background = glassBackground(on)
@@ -291,6 +363,81 @@ class LanguageActivity : BaseActivity() {
             updateContinueState()
         }
         renderer()
+        // Refresh automatically whenever the first-run language/station screen is opened.
+        startStationCatalogUpdate()
+    }
+
+    private fun stationText(key: String): String =
+        Lang.t(this, key, selected)
+
+    private fun stationCatalogLastUpdatedLabel(timestampMillis: Long = stationCatalogUpdater.lastUpdatedAt()): String {
+        if (timestampMillis <= 0L) return stationText("station_list_builtin")
+        val formatted = java.text.DateFormat.getDateTimeInstance(
+            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
+        ).format(java.util.Date(timestampMillis))
+        return String.format(java.util.Locale.US, stationText("station_list_last_updated"), formatted)
+    }
+
+    private fun startStationCatalogUpdate() {
+        if (stationCatalogUpdateRunning) return
+        stationCatalogUpdateRunning = true
+        val previousName = selectedStationName
+        val previousWmo = selectedStationWmo
+            ?: previousName?.let { StationData.recordForName(it)?.wmo }
+        val previousQuery = stationField.text?.toString().orEmpty()
+
+        stationCatalogCard.isEnabled = false
+        stationCatalogCard.alpha = 0.65f
+        stationCatalogLabel.text = stationText("station_list_updating")
+        stationCatalogStatus.text = stationText("station_list_checking")
+
+        stationCatalogUpdater.update { result ->
+            stationCatalogUpdateRunning = false
+            if (isFinishing || isDestroyed) return@update
+
+            stationCatalogCard.isEnabled = true
+            stationCatalogCard.alpha = 1f
+            stationCatalogLabel.text = stationText("station_list_update")
+
+            val queryChanged = stationField.text?.toString().orEmpty() != previousQuery
+            val selectedRecord = selectedStationName?.let { StationData.recordForName(it) }
+                ?: previousWmo?.takeIf { !queryChanged && selectedStationName == previousName }
+                    ?.let { StationData.recordForWmo(it) }
+
+            stationAdapter = StationNameAdapter(
+                this,
+                stationDisplayNames(),
+                R.layout.language_station_dropdown_item
+            )
+            stationField.setAdapter(stationAdapter)
+
+            if (selectedRecord != null) {
+                selectedStationName = selectedRecord.name
+                selectedStationWmo = selectedRecord.wmo
+                stationField.setText(selectedStationDisplayName(), false)
+            } else if (selectedStationName != null || (!queryChanged && previousName != null)) {
+                selectedStationName = null
+                selectedStationWmo = null
+                stationField.setText("", false)
+            } else {
+                selectedStationName = null
+                selectedStationWmo = null
+            }
+            stationHintView.visibility =
+                if (stationField.text.isNullOrEmpty()) View.VISIBLE else View.INVISIBLE
+            updateContinueState()
+
+            stationCatalogStatus.text = when (result.status) {
+                StationCatalogUpdateStatus.UPDATED ->
+                    String.format(java.util.Locale.US, stationText("station_list_update_success"), result.stationCount) +
+                        "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                StationCatalogUpdateStatus.UNCHANGED ->
+                    String.format(java.util.Locale.US, stationText("station_list_update_unchanged"), result.stationCount) +
+                        "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                StationCatalogUpdateStatus.FAILED ->
+                    stationText("station_list_update_failed") + "\n" + stationCatalogLastUpdatedLabel()
+            }
+        }
     }
 
     private fun openStationDropdown() {
@@ -309,6 +456,7 @@ class LanguageActivity : BaseActivity() {
     private fun setSelectedStation(name: String) {
         if (name !in StationData.names) return
         selectedStationName = name
+        selectedStationWmo = StationData.recordForName(name)?.wmo
         stationField.setText(selectedStationDisplayName(), false)
         stationHintView.visibility = View.INVISIBLE
         updateContinueState()
