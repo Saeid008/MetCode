@@ -45,6 +45,7 @@ class LanguageActivity : BaseActivity() {
     private lateinit var stationCatalogCard: LinearLayout
     private lateinit var stationCatalogIcon: ImageView
     private lateinit var stationCatalogStatus: TextView
+    private var stationCatalogStatusKey = "station_list_builtin"
     private var stationCatalogUpdateRunning = false
     private var selectedStationWmo: String? = null
 
@@ -64,7 +65,7 @@ class LanguageActivity : BaseActivity() {
             setStroke(dp(2), if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF"))
         }
 
-        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        configureKeyboardResize()
         val root = FrameLayout(this)
         val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         bg.setImageDrawable(SplashPhoto.background(this))
@@ -334,12 +335,7 @@ class LanguageActivity : BaseActivity() {
                 stationField.text.clear()
             }
             gpsButton.contentDescription = stationText("gps_button_description")
-            if (!stationCatalogUpdateRunning) {
-                stationCatalogStatus.text = stationText("station_list_builtin")
-            } else {
-                stationCatalogStatus.text = stationText("station_list_checking")
-            }
-            stationCatalogCard.contentDescription = stationCatalogStatus.text
+            showStationCatalogStatus(stationCatalogStatusKey)
             stationCatalogCard.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             for ((code, c) in cards) {
                 val on = hasSelectedLanguage && code == selected
@@ -357,6 +353,25 @@ class LanguageActivity : BaseActivity() {
         startStationCatalogUpdate()
     }
 
+    @Suppress("DEPRECATION")
+    private fun configureKeyboardResize() {
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hasLegacyNetworkConnection(connectivityManager: ConnectivityManager): Boolean =
+        connectivityManager.activeNetworkInfo?.isConnected == true
+
+    private fun showStationCatalogStatus(key: String) {
+        stationCatalogStatusKey = key
+        if (::stationCatalogStatus.isInitialized) {
+            stationCatalogStatus.text = stationText(key)
+            if (::stationCatalogCard.isInitialized) {
+                stationCatalogCard.contentDescription = stationCatalogStatus.text
+            }
+        }
+    }
+
     private fun hasValidatedInternetConnection(): Boolean {
         val connectivityManager =
             getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -367,17 +382,14 @@ class LanguageActivity : BaseActivity() {
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         } else {
-            @Suppress("DEPRECATION")
-            val activeNetwork = connectivityManager.activeNetworkInfo
-            activeNetwork?.isConnected == true
+            hasLegacyNetworkConnection(connectivityManager)
         }
     }
 
     private fun startStationCatalogUpdate() {
         if (stationCatalogUpdateRunning) return
         if (!hasValidatedInternetConnection()) {
-            stationCatalogStatus.text = stationText("station_list_offline")
-            stationCatalogCard.contentDescription = stationCatalogStatus.text
+            showStationCatalogStatus("station_list_offline")
             stationCatalogCard.isEnabled = true
             stationCatalogCard.alpha = 1f
             return
@@ -390,7 +402,7 @@ class LanguageActivity : BaseActivity() {
 
         stationCatalogCard.isEnabled = false
         stationCatalogCard.alpha = 0.65f
-        stationCatalogStatus.text = stationText("station_list_checking")
+        showStationCatalogStatus("station_list_checking")
 
         stationCatalogUpdater.update { result ->
             stationCatalogUpdateRunning = false
@@ -427,15 +439,12 @@ class LanguageActivity : BaseActivity() {
                 if (stationField.text.isNullOrEmpty()) View.VISIBLE else View.INVISIBLE
             updateContinueState()
 
-            stationCatalogStatus.text = when (result.status) {
-                StationCatalogUpdateStatus.UPDATED ->
-                    stationText("station_list_update_success")
-                StationCatalogUpdateStatus.UNCHANGED ->
-                    stationText("station_list_update_unchanged")
-                StationCatalogUpdateStatus.FAILED ->
-                    stationText("station_list_update_failed")
+            val resultStatusKey = when (result.status) {
+                StationCatalogUpdateStatus.UPDATED -> "station_list_update_success"
+                StationCatalogUpdateStatus.UNCHANGED -> "station_list_update_unchanged"
+                StationCatalogUpdateStatus.FAILED -> "station_list_update_failed"
             }
-            stationCatalogCard.contentDescription = stationCatalogStatus.text
+            showStationCatalogStatus(resultStatusKey)
         }
     }
 
