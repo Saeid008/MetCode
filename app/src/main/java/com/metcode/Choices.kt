@@ -71,6 +71,7 @@ object Icons {
 
 /** Wind direction list: 000, 010 ... 360, 099 (variable) and "/"; the box also accepts typing. */
 class DirectionAdapter(context: Context) : ArrayAdapter<String>(context, R.layout.spinner_item, items()) {
+    init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
     companion object {
         fun items(): List<String> = (0..36).map { "%03d".format(it * 10) } + listOf("099", "/")
     }
@@ -78,6 +79,12 @@ class DirectionAdapter(context: Context) : ArrayAdapter<String>(context, R.layou
         val v = Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
         v.gravity = Gravity.CENTER
         v.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        return v
+    }
+
+    override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+        val v = Style.styleInput(context, super.getDropDownView(position, convertView, parent) as TextView)
+        v.isSingleLine = true
         return v
     }
     override fun getFilter(): Filter = object : Filter() {
@@ -228,6 +235,7 @@ object Choices {
 
 /** Cloud base height list from WMO code table 1677 (hshs): "code - metres". Picking an item puts the metres into the box. */
 class HeightAdapter(context: Context) : ArrayAdapter<Pair<Int, Int>>(context, R.layout.spinner_item, items()) {
+    init { setDropDownViewResource(R.layout.spinner_dropdown_item) }
 
     companion object {
         /** hshs code -> base height in metres (00 = below 30 m, 01-50 = 30 m steps, 56-80 = 300 m steps, 81-89 = 1500 m steps). */
@@ -240,14 +248,24 @@ class HeightAdapter(context: Context) : ArrayAdapter<Pair<Int, Int>>(context, R.
         }
     }
 
+    private fun labelAt(position: Int): String {
+        val (code, metres) = getItem(position)!!
+        return if (code == 0) "00 \\u2014 < 30 m" else "%02d \\u2014 %d m".format(code, metres)
+    }
+
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-        val v = super.getView(position, convertView, parent) as TextView
-        val (code, m) = getItem(position)!!
-        v.text = if (code == 0) "00 \u2014 < 30 m" else "%02d \u2014 %d m".format(code, m)
+        val v = Style.styleInput(context, super.getView(position, convertView, parent) as TextView)
+        v.text = labelAt(position)
         v.isSingleLine = true
-        Style.styleInput(context, v)
         v.gravity = Gravity.CENTER
         v.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        return v
+    }
+
+    override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+        val v = Style.styleInput(context, super.getDropDownView(position, convertView, parent) as TextView)
+        v.text = labelAt(position)
+        v.isSingleLine = true
         return v
     }
 
