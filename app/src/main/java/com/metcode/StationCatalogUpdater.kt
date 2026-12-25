@@ -37,8 +37,16 @@ class StationCatalogUpdater(context: Context) {
 
     fun update(onComplete: (StationCatalogUpdateResult) -> Unit) {
         executor.execute {
-            val result = try {
-                downloadAndInstall()
+            val result = updateBlocking()
+            mainHandler.post { onComplete(result) }
+        }
+    }
+
+    /** Synchronous entry point for WorkManager; call only from a background worker thread. */
+    fun updateBlocking(publishInMemory: Boolean = true): StationCatalogUpdateResult =
+        synchronized(updateLock) {
+            try {
+                downloadAndInstall(publishInMemory)
             } catch (_: Exception) {
                 StationCatalogUpdateResult(
                     status = StationCatalogUpdateStatus.FAILED,
@@ -46,11 +54,9 @@ class StationCatalogUpdater(context: Context) {
                     timestampMillis = lastUpdatedAt()
                 )
             }
-            mainHandler.post { onComplete(result) }
         }
-    }
 
-    private fun downloadAndInstall(): StationCatalogUpdateResult {
+    private fun downloadAndInstall(publishInMemory: Boolean): StationCatalogUpdateResult {
         var connection: HttpURLConnection? = null
         try {
             val cacheBust = if (StationData.REMOTE_SOURCE_URL.contains("?")) "&" else "?"
@@ -85,8 +91,9 @@ class StationCatalogUpdater(context: Context) {
                 .commit()
             if (!saved) throw IOException("Could not save the updated station catalog.")
 
-            // The volatile snapshot is replaced only after the offline copy has been persisted.
-            StationData.replaceCatalog(downloaded)
+            // The live snapshot is updated after persistence for foreground requests. Periodic workers
+            // update the offline cache only; the Station settings screen reloads it when opened.
+            if (publishInMemory) StationData.replaceCatalog(downloaded)
             return StationCatalogUpdateResult(
                 if (changed) StationCatalogUpdateStatus.UPDATED else StationCatalogUpdateStatus.UNCHANGED,
                 downloaded.size,
@@ -99,6 +106,7 @@ class StationCatalogUpdater(context: Context) {
 
     companion object {
         private const val MAX_SOURCE_CHARS = 1_000_000
+        private val updateLock = Any()
         private val executor = Executors.newSingleThreadExecutor()
         private val mainHandler = Handler(Looper.getMainLooper())
     }

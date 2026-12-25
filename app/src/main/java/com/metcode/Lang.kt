@@ -2,6 +2,7 @@ package com.metcode
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
 
@@ -69,8 +70,12 @@ object Lang {
         Pack(ui, tables)
     }
 
-    /** Screen text for a key, in the app language (English if the key is missing in the language file). */
-    fun t(c: Context, key: String): String = pack(c, get(c)).ui[key] ?: pack(c, "en").ui[key] ?: key
+    /** Screen text in the currently selected app language. */
+    fun t(c: Context, key: String): String = t(c, key, get(c))
+
+    /** Screen text in an explicit language, used before first-run language selection is saved. */
+    fun t(c: Context, key: String, code: String): String =
+        pack(c, code).ui[key] ?: pack(c, "en").ui[key] ?: key
 
     fun hasKey(c: Context, key: String): Boolean = pack(c, get(c)).ui.containsKey(key) || pack(c, "en").ui.containsKey(key)
 
@@ -84,5 +89,10 @@ open class BaseActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) {
         StationData.loadCached(newBase)
         super.attachBaseContext(Lang.wrap(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        StationCatalogWorkScheduler.ensurePeriodic(this)
     }
 }
