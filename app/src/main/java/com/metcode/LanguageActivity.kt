@@ -27,8 +27,10 @@ import androidx.core.content.ContextCompat
 class LanguageActivity : BaseActivity() {
 
     private var selected = "en"
+    private var hasSelectedLanguage = false
     private var renderer: () -> Unit = {}
     private var selectedStationName: String? = null
+    private lateinit var continueButton: TextView
     private lateinit var stationRow: LinearLayout
     private lateinit var stationField: BidirectionalDeleteAutoCompleteTextView
     private lateinit var stationHintView: TextView
@@ -84,7 +86,11 @@ class LanguageActivity : BaseActivity() {
                 isClickable = true
                 isFocusable = true
                 contentDescription = if (code == "fa") "فارسی" else "English"
-                setOnClickListener { selected = code; renderer() }
+                setOnClickListener {
+                    selected = code
+                    hasSelectedLanguage = true
+                    renderer()
+                }
             }
             row.addView(tick, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(16) })
             row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -190,6 +196,7 @@ class LanguageActivity : BaseActivity() {
                     selectedStationName = null
                 }
                 stationHintView.visibility = if (current.isEmpty()) View.VISIBLE else View.INVISIBLE
+                updateContinueState()
             }
         })
         stationField.onItemClickListener = AdapterView.OnItemClickListener { _, _, position, _ ->
@@ -203,22 +210,29 @@ class LanguageActivity : BaseActivity() {
 
         col.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
 
-        // Continue: blue gradient pill with a ripple
-        val go = TextView(this).apply {
+        // Continue remains disabled until both selections are explicitly completed.
+        continueButton = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
-            val pill = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(blue, Color.parseColor("#42A5F5"))).apply { cornerRadius = dp(30).toFloat() }
-            background = RippleDrawable(ColorStateList.valueOf(Color.parseColor("#55FFFFFF")), pill, null)
-            elevation = dp(6).toFloat()
-            isClickable = true
-            isFocusable = true
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#B35D6873"), Color.parseColor("#B36E7883"))
+            ).apply { cornerRadius = dp(30).toFloat() }
+            elevation = 0f
+            isEnabled = false
+            isClickable = false
+            isFocusable = false
             setOnClickListener {
+                if (!canContinue()) {
+                    updateContinueState()
+                    return@setOnClickListener
+                }
                 Lang.set(this@LanguageActivity, selected)
                 saveSelectedStation()
                 openNext()
             }
         }
-        col.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
+        col.addView(continueButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
         val ver = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(Color.parseColor("#CCFFFFFF")); gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0) }
         col.addView(ver)
         val contentScroll = android.widget.ScrollView(this).apply {
@@ -239,7 +253,7 @@ class LanguageActivity : BaseActivity() {
         renderer = {
             val fa = selected == "fa"
             title.text = if (fa) "زبان و ایستگاه خود را انتخاب کنید" else "Choose your language and station"
-            go.text = if (fa) "\u0627\u062F\u0627\u0645\u0647" else "Continue"
+            continueButton.text = if (fa) "\\u0627\\u062F\\u0627\\u0645\\u0647" else "Continue"
             ver.text = String.format(java.util.Locale.US, if (fa) "نسخه %s" else "Version %s", version)
             root.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             stationRow.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -266,7 +280,7 @@ class LanguageActivity : BaseActivity() {
             }
             gpsButton.contentDescription = stationText("gps_button_description")
             for ((code, c) in cards) {
-                val on = code == selected
+                val on = hasSelectedLanguage && code == selected
                 c.first.background = glassBackground(on)
                 c.second.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -274,6 +288,7 @@ class LanguageActivity : BaseActivity() {
                 }
                 c.second.setTextColor(if (on) blue else Color.TRANSPARENT)
             }
+            updateContinueState()
         }
         renderer()
     }
@@ -292,9 +307,38 @@ class LanguageActivity : BaseActivity() {
     }
 
     private fun setSelectedStation(name: String) {
+        if (name !in StationData.names) return
         selectedStationName = name
         stationField.setText(selectedStationDisplayName(), false)
         stationHintView.visibility = View.INVISIBLE
+        updateContinueState()
+    }
+
+    private fun canContinue(): Boolean =
+        hasSelectedLanguage && selectedStationName?.let { it in StationData.names } == true
+
+    private fun updateContinueState() {
+        if (!::continueButton.isInitialized) return
+        val enabled = canContinue()
+        continueButton.isEnabled = enabled
+        continueButton.isClickable = enabled
+        continueButton.isFocusable = enabled
+        continueButton.background = if (enabled) {
+            val density = resources.displayMetrics.density
+            val pill = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#1565C0"), Color.parseColor("#42A5F5"))
+            ).apply { cornerRadius = 30f * density }
+            RippleDrawable(ColorStateList.valueOf(Color.parseColor("#55FFFFFF")), pill, null)
+        } else {
+            val density = resources.displayMetrics.density
+            GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#B35D6873"), Color.parseColor("#B36E7883"))
+            ).apply { cornerRadius = 30f * density }
+        }
+        continueButton.elevation = if (enabled) 6f * resources.displayMetrics.density else 0f
+        continueButton.alpha = if (enabled) 1f else 0.88f
     }
 
     private fun sizeStationHintToFit() {
