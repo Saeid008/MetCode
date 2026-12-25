@@ -367,9 +367,6 @@ class LanguageActivity : BaseActivity() {
         startStationCatalogUpdate()
     }
 
-    private fun stationText(key: String): String =
-        Lang.t(this, key, selected)
-
     private fun stationCatalogLastUpdatedLabel(timestampMillis: Long = stationCatalogUpdater.lastUpdatedAt()): String {
         if (timestampMillis <= 0L) return stationText("station_list_builtin")
         val formatted = java.text.DateFormat.getDateTimeInstance(
@@ -560,7 +557,7 @@ class LanguageActivity : BaseActivity() {
             "Type station name or select GPS icon"
         }
         "gps_button_description" -> if (selected == "fa") "یافتن نزدیک‌ترین ایستگاه با GPS" else "Find nearest station using GPS"
-        else -> key
+        else -> Lang.t(this, key, selected)
     }
 
     /** The phone's own language (not the app language, which is not chosen yet). */

@@ -70,7 +70,11 @@ object Lang {
     }
 
     /** Screen text for a key, in the app language (English if the key is missing in the language file). */
-    fun t(c: Context, key: String): String = pack(c, get(c)).ui[key] ?: pack(c, "en").ui[key] ?: key
+    fun t(c: Context, key: String): String = t(c, key, get(c))
+
+    /** Screen text in an explicitly selected language, including before that choice is saved. */
+    fun t(c: Context, key: String, languageCode: String): String =
+        pack(c, languageCode).ui[key] ?: pack(c, "en").ui[key] ?: key
 
     fun hasKey(c: Context, key: String): Boolean = pack(c, get(c)).ui.containsKey(key) || pack(c, "en").ui.containsKey(key)
 
