@@ -787,7 +787,11 @@ class MainActivity : BaseActivity() {
         // wind direction boxes: type it or pick 000 ... 360, 099 (variable) or "/" from the list; wind speed up to 0.4 means calm = 000
         val wd = (200 * resources.displayMetrics.density).toInt()
         for (f in listOf(binding.etDd, binding.etMaxWindDd, binding.etMaxGustDd, binding.etMmMaxDd)) {
-            f.setAdapter(DirectionAdapter(this)); f.threshold = 100000; f.dropDownWidth = wd; enableArrowDropdown(f)
+            f.setAdapter(DirectionAdapter(this))
+            f.threshold = 100000
+            f.dropDownWidth = wd
+            applyDropdownPopupBackground(f)
+            enableArrowDropdown(f)
         }
         fun calm(ff: EditText, dd: AutoCompleteTextView) {
             var auto = false
@@ -886,6 +890,7 @@ class MainActivity : BaseActivity() {
             f.setAdapter(HeightAdapter(this))
             f.threshold = 100000
             f.dropDownWidth = w
+            applyDropdownPopupBackground(f)
             enableArrowDropdown(f)
             f.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -897,6 +902,13 @@ class MainActivity : BaseActivity() {
             })
         }
         showPage(true)
+    }
+
+    /** Applies the same day/night popup surface used by all report dropdowns. */
+    private fun applyDropdownPopupBackground(field: AutoCompleteTextView) {
+        field.setDropDownBackgroundDrawable(
+            ContextCompat.getDrawable(this, R.color.popup_bg)
+        )
     }
 
     /** Tapping the arrow at the end of the box opens its list; tapping elsewhere lets you type. */
@@ -1935,9 +1947,7 @@ class MainActivity : BaseActivity() {
             resources.displayMetrics.widthPixels - (24 * resources.displayMetrics.density).toInt()
         )
         binding.actvStation.setDropDownWidth(stationDropDownWidth)
-        binding.actvStation.setDropDownBackgroundDrawable(
-            ContextCompat.getDrawable(this, R.color.popup_bg)
-        )
+        applyDropdownPopupBackground(binding.actvStation)
         binding.actvStation.setOnClickListener {
             if (!binding.actvStation.isPopupShowing) {
                 adapter.filter.filter("") { binding.actvStation.showDropDown() }
