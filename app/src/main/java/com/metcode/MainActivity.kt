@@ -1440,8 +1440,8 @@ class MainActivity : BaseActivity() {
         val dateTimeValid = enteredDay != null && enteredDay in 1..maxDayInMonth &&
             enteredHour != null && enteredHour in 0..23
         if (dateTimeValid) {
-            source.set(Calendar.DAY_OF_MONTH, enteredDay!!)
-            source.set(Calendar.HOUR_OF_DAY, enteredHour!!)
+            source.set(Calendar.DAY_OF_MONTH, enteredDay)
+            source.set(Calendar.HOUR_OF_DAY, enteredHour)
         }
         val code = minMxCode()
         val regionValid = binding.etMmRegionIcao.text.toString().trim()
@@ -2521,7 +2521,7 @@ class MainActivity : BaseActivity() {
 
         val res = try {
             if (useRH) MetCalc.computeFromRHGivenQFE(qfe, selectedHeight, selectedLatDeg, selectedLatMin, t12, dry, rh!!)
-            else MetCalc.computeFromWetBulbGivenQFE(qfe, selectedHeight, selectedLatDeg, selectedLatMin, t12, dry, wet!!)
+            else MetCalc.computeFromWetBulbGivenQFE(qfe, selectedHeight, selectedLatDeg, selectedLatMin, t12, dry, wet)
         } catch (_: Throwable) { return }
 
         fun setOther() { if (useRH) setField(binding.etWet, res.wetBulbC.f1()) else setField(binding.etRH, res.relativeHumidity.toString()) }
