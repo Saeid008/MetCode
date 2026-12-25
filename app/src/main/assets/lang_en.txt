@@ -191,6 +191,7 @@ splash_version = Version %s
 station_list_update = Update station list
 station_list_updating = Updating station list...
 station_list_checking = Checking station list...
+station_list_offline = No internet connection; using the saved station list
 station_list_update_success = Station list updated
 station_list_update_unchanged = Station list is up to date
 station_list_update_failed = Update failed; previous list kept

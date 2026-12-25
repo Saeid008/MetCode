@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
@@ -355,8 +357,31 @@ class LanguageActivity : BaseActivity() {
         startStationCatalogUpdate()
     }
 
+    private fun hasValidatedInternetConnection(): Boolean {
+        val connectivityManager =
+            getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val network = connectivityManager.activeNetwork ?: return false
+            val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } else {
+            @Suppress("DEPRECATION")
+            val activeNetwork = connectivityManager.activeNetworkInfo
+            activeNetwork?.isConnected == true
+        }
+    }
+
     private fun startStationCatalogUpdate() {
         if (stationCatalogUpdateRunning) return
+        if (!hasValidatedInternetConnection()) {
+            stationCatalogStatus.text = stationText("station_list_offline")
+            stationCatalogCard.contentDescription = stationCatalogStatus.text
+            stationCatalogCard.isEnabled = true
+            stationCatalogCard.alpha = 1f
+            return
+        }
         stationCatalogUpdateRunning = true
         val previousName = selectedStationName
         val previousWmo = selectedStationWmo

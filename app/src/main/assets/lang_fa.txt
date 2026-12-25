@@ -191,6 +191,7 @@ splash_version = نسخه %s
 station_list_update = به‌روزرسانی فهرست ایستگاه‌ها
 station_list_updating = در حال دریافت فهرست ایستگاه‌ها...
 station_list_checking = در حال بررسی فهرست ایستگاه‌ها...
+station_list_offline = اینترنت در دسترس نیست؛ فهرست ذخیره‌شده استفاده می‌شود
 station_list_update_success = فهرست ایستگاه‌ها به‌روز شد
 station_list_update_unchanged = فهرست ایستگاه‌ها به‌روز است
 station_list_update_failed = به‌روزرسانی ناموفق بود؛ فهرست قبلی حفظ شد
