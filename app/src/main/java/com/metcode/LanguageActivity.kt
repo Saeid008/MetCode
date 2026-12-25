@@ -399,9 +399,6 @@ class LanguageActivity : BaseActivity() {
         stationCatalogUpdateButton.alpha = 0.62f
         stationCatalogUpdateLabel.text = stationCatalogText("station_list_updating")
         stationCatalogUpdateStatus.text = stationCatalogText("station_list_checking")
-        stationField.isEnabled = false
-        gpsButton.isEnabled = false
-
         stationCatalogUpdater.update { result ->
             stationCatalogUpdateRunning = false
             if (isFinishing || isDestroyed) return@update
@@ -409,9 +406,6 @@ class LanguageActivity : BaseActivity() {
             stationCatalogUpdateButton.isEnabled = true
             stationCatalogUpdateButton.alpha = 1f
             stationCatalogUpdateLabel.text = stationCatalogText("station_list_update")
-            stationField.isEnabled = true
-            gpsButton.isEnabled = true
-
             refreshStationPickerAfterCatalogUpdate(
                 previousSelectedName,
                 previousSelectedWmo,
@@ -439,9 +433,9 @@ class LanguageActivity : BaseActivity() {
         val currentQuery = stationField.text?.toString().orEmpty()
         val queryChangedDuringUpdate = currentQuery != queryBeforeUpdate
         val currentRecord = selectedStationName?.let { StationData.recordForName(it) }
-        val recordToKeep = currentRecord ?: previousSelectedWmo
-            ?.let { StationData.recordForWmo(it) }
+        val preferredWmo = selectedStationWmo ?: previousSelectedWmo
             ?.takeIf { !queryChangedDuringUpdate && selectedStationName == previousSelectedName }
+        val recordToKeep = currentRecord ?: preferredWmo?.let { StationData.recordForWmo(it) }
 
         stationAdapter = StationNameAdapter(this, stationDisplayNames(), R.layout.language_station_dropdown_item)
         stationField.setAdapter(stationAdapter)

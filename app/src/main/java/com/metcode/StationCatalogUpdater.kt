@@ -37,8 +37,14 @@ class StationCatalogUpdater(context: Context) {
 
     fun update(onComplete: (StationCatalogUpdateResult) -> Unit) {
         executor.execute {
-            val result = updateBlocking()
-            mainHandler.post { onComplete(result) }
+            // Parse and persist off the UI thread, then publish the new immutable snapshot on the main thread.
+            val result = updateBlocking(publishInMemory = false)
+            mainHandler.post {
+                if (result.status != StationCatalogUpdateStatus.FAILED) {
+                    StationData.loadCached(appContext)
+                }
+                onComplete(result)
+            }
         }
     }
 
