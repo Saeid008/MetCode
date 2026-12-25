@@ -194,7 +194,6 @@ class MainActivity : BaseActivity() {
         handler.removeCallbacks(minMaxClockRunnable)
         if (binding.pageMinMx.visibility == View.VISIBLE) updateMinMxPage()
         handler.postDelayed(minMaxClockRunnable, 30_000L)
-        maybeUpdateStationCatalogAutomatically()
     }
 
     override fun onPause() {
@@ -997,13 +996,6 @@ class MainActivity : BaseActivity() {
         binding.navUpdate.isSelected = id == 5
         binding.navAbout.isSelected = id == 4
         if (id == 1) refreshReportList()
-        if (id == 2) {
-            val previousRecord = StationData.recordForName(selectedStationName)
-            StationData.loadCached(this)
-            refreshStationCatalogAfterUpdate(previousRecord)
-            binding.tvStationUpdateStatus.text = stationCatalogLastUpdatedLabel()
-            maybeUpdateStationCatalogAutomatically()
-        }
         if (id == 3) updateMinMxPage()
     }
 
@@ -1999,56 +1991,38 @@ class MainActivity : BaseActivity() {
         binding.btnUpdateStationList.text = T("station_list_update")
         binding.tvStationUpdateStatus.text = stationCatalogLastUpdatedLabel()
         binding.btnUpdateStationList.setOnClickListener {
-            startStationCatalogUpdate(automatic = false)
-        }
-    }
+            if (stationCatalogUpdateRunning) return@setOnClickListener
 
-    private fun maybeUpdateStationCatalogAutomatically() {
-        if (!::stationCatalogUpdater.isInitialized || stationCatalogUpdateRunning) return
-        val lastUpdated = stationCatalogUpdater.lastUpdatedAt()
-        val due = lastUpdated <= 0L ||
-            System.currentTimeMillis() - lastUpdated >= StationCatalogWorkScheduler.UPDATE_INTERVAL_MILLIS
-        if (due) startStationCatalogUpdate(automatic = true)
-    }
+            stationCatalogUpdateRunning = true
+            val previousRecord = StationData.recordForName(selectedStationName)
+            binding.btnUpdateStationList.isEnabled = false
+            binding.btnUpdateStationList.alpha = 0.6f
+            binding.btnUpdateStationList.text = T("station_list_updating")
+            binding.tvStationUpdateStatus.text = T("station_list_checking")
 
-    private fun startStationCatalogUpdate(automatic: Boolean) {
-        if (stationCatalogUpdateRunning) return
-        stationCatalogUpdateRunning = true
-        val previousRecord = StationData.recordForName(selectedStationName)
-        val stationSelectorWasEnabled = binding.actvStation.isEnabled
+            stationCatalogUpdater.update { result ->
+                stationCatalogUpdateRunning = false
+                binding.btnUpdateStationList.isEnabled = true
+                binding.btnUpdateStationList.alpha = 1f
+                binding.btnUpdateStationList.text = T("station_list_update")
 
-        binding.btnUpdateStationList.isEnabled = false
-        binding.btnUpdateStationList.alpha = 0.6f
-        binding.btnUpdateStationList.text =
-            if (automatic) T("station_list_update") else T("station_list_updating")
-        binding.tvStationUpdateStatus.text = T("station_list_checking")
-        binding.actvStation.isEnabled = false
-
-        stationCatalogUpdater.update { result ->
-            stationCatalogUpdateRunning = false
-            if (isFinishing || isDestroyed) return@update
-
-            binding.btnUpdateStationList.isEnabled = true
-            binding.btnUpdateStationList.alpha = 1f
-            binding.btnUpdateStationList.text = T("station_list_update")
-            binding.actvStation.isEnabled = stationSelectorWasEnabled
-
-            when (result.status) {
-                StationCatalogUpdateStatus.UPDATED -> {
-                    refreshStationCatalogAfterUpdate(previousRecord)
-                    binding.tvStationUpdateStatus.text =
-                        String.format(Locale.US, T("station_list_update_success"), result.stationCount) +
-                            "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
-                }
-                StationCatalogUpdateStatus.UNCHANGED -> {
-                    refreshStationCatalogAfterUpdate(previousRecord)
-                    binding.tvStationUpdateStatus.text =
-                        String.format(Locale.US, T("station_list_update_unchanged"), result.stationCount) +
-                            "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
-                }
-                StationCatalogUpdateStatus.FAILED -> {
-                    binding.tvStationUpdateStatus.text =
-                        T("station_list_update_failed") + "\n" + stationCatalogLastUpdatedLabel()
+                when (result.status) {
+                    StationCatalogUpdateStatus.UPDATED -> {
+                        refreshStationCatalogAfterUpdate(previousRecord)
+                        binding.tvStationUpdateStatus.text =
+                            String.format(Locale.US, T("station_list_update_success"), result.stationCount) +
+                                "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                    }
+                    StationCatalogUpdateStatus.UNCHANGED -> {
+                        refreshStationCatalogAfterUpdate(previousRecord)
+                        binding.tvStationUpdateStatus.text =
+                            String.format(Locale.US, T("station_list_update_unchanged"), result.stationCount) +
+                                "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
+                    }
+                    StationCatalogUpdateStatus.FAILED -> {
+                        binding.tvStationUpdateStatus.text =
+                            T("station_list_update_failed") + "\n" + stationCatalogLastUpdatedLabel()
+                    }
                 }
             }
         }

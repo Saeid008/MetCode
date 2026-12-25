@@ -19,9 +19,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * First launch only: the phone language sets the initial display language, but the user must explicitly select a
@@ -42,19 +39,11 @@ class LanguageActivity : BaseActivity() {
     private var lastDropdownRequestAt = 0L
     private lateinit var stationAdapter: StationNameAdapter
     private lateinit var stationLocator: StationLocationPicker
-    private lateinit var stationCatalogUpdater: StationCatalogUpdater
-    private lateinit var stationCatalogUpdateButton: LinearLayout
-    private lateinit var stationCatalogUpdateIcon: ImageView
-    private lateinit var stationCatalogUpdateLabel: TextView
-    private lateinit var stationCatalogUpdateStatus: TextView
-    private var stationCatalogUpdateRunning = false
-    private var selectedStationWmo: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Lang.isChosen(this)) { openNext(); return }
         selected = if (phoneLanguage() == "fa") "fa" else "en"
-        stationCatalogUpdater = StationCatalogUpdater(this)
 
         val d = resources.displayMetrics.density
         fun dp(x: Int) = (x * d).toInt()
@@ -205,7 +194,6 @@ class LanguageActivity : BaseActivity() {
                 val current = s?.toString().orEmpty()
                 if (selectedStationName != null && current != selectedStationDisplayName()) {
                     selectedStationName = null
-                    selectedStationWmo = null
                 }
                 stationHintView.visibility = if (current.isEmpty()) View.VISIBLE else View.INVISIBLE
                 updateContinueState()
@@ -219,68 +207,6 @@ class LanguageActivity : BaseActivity() {
             setSelectedStation(name)
         }
         gpsButton.setOnClickListener { stationLocator.request() }
-
-        // A compact refresh action sits beneath the station selector on the first-run page.
-        stationCatalogUpdateButton = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(7), dp(14), dp(7))
-            background = RippleDrawable(
-                ColorStateList.valueOf(Color.parseColor("#55FFFFFF")),
-                GradientDrawable().apply {
-                    cornerRadius = dp(12).toFloat()
-                    setColor(Color.parseColor("#18FFFFFF"))
-                    setStroke(dp(1), Color.parseColor("#55FFFFFF"))
-                },
-                null
-            )
-            isClickable = true
-            isFocusable = true
-            contentDescription = if (selected == "fa") "به‌روزرسانی فهرست ایستگاه‌ها" else "Update station list"
-            setOnClickListener { startStationCatalogUpdate() }
-        }
-        stationCatalogUpdateIcon = ImageView(this).apply {
-            setImageResource(R.drawable.ic_refresh)
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        stationCatalogUpdateLabel = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-        }
-        stationCatalogUpdateButton.addView(
-            stationCatalogUpdateIcon,
-            LinearLayout.LayoutParams(dp(26), dp(26))
-        )
-        stationCatalogUpdateButton.addView(
-            stationCatalogUpdateLabel,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(3)
-            }
-        )
-        col.addView(
-            stationCatalogUpdateButton,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(10)
-            }
-        )
-        stationCatalogUpdateStatus = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTextColor(Color.parseColor("#E6FFFFFF"))
-            gravity = Gravity.CENTER
-            maxLines = 2
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-        }
-        col.addView(
-            stationCatalogUpdateStatus,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(5)
-            }
-        )
 
         col.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
 
@@ -328,13 +254,6 @@ class LanguageActivity : BaseActivity() {
             val fa = selected == "fa"
             title.text = if (fa) "زبان و ایستگاه خود را انتخاب کنید" else "Choose your language and station"
             continueButton.text = if (fa) "\u0627\u062F\u0627\u0645\u0647" else "Continue"
-            stationCatalogUpdateLabel.text = Lang.t(this, "station_list_update", selected)
-            stationCatalogUpdateButton.contentDescription = stationCatalogUpdateLabel.text
-            if (!stationCatalogUpdateRunning) {
-                stationCatalogUpdateStatus.text = stationCatalogLastUpdatedLabel()
-            } else {
-                stationCatalogUpdateStatus.text = Lang.t(this, "station_list_checking", selected)
-            }
             ver.text = String.format(java.util.Locale.US, if (fa) "نسخه %s" else "Version %s", version)
             root.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             stationRow.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -372,92 +291,6 @@ class LanguageActivity : BaseActivity() {
             updateContinueState()
         }
         renderer()
-        stationCatalogUpdateStatus.text = stationCatalogLastUpdatedLabel()
-        // On a fresh install the built-in list is immediately usable while GitHub is queried in the background.
-        startStationCatalogUpdate()
-    }
-
-    private fun stationCatalogText(key: String): String =
-        Lang.t(this, key, selected)
-
-    private fun stationCatalogLastUpdatedLabel(timestampMillis: Long = stationCatalogUpdater.lastUpdatedAt()): String {
-        if (timestampMillis <= 0L) return stationCatalogText("station_list_builtin")
-        val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-            .format(Date(timestampMillis))
-        return String.format(Locale.US, stationCatalogText("station_list_last_updated"), formatted)
-    }
-
-    private fun startStationCatalogUpdate() {
-        if (stationCatalogUpdateRunning) return
-        stationCatalogUpdateRunning = true
-        val previousSelectedName = selectedStationName
-        val previousSelectedWmo = selectedStationWmo
-            ?: previousSelectedName?.let { StationData.recordForName(it)?.wmo }
-        val queryBeforeUpdate = stationField.text?.toString().orEmpty()
-
-        stationCatalogUpdateButton.isEnabled = false
-        stationCatalogUpdateButton.alpha = 0.62f
-        stationCatalogUpdateLabel.text = stationCatalogText("station_list_updating")
-        stationCatalogUpdateStatus.text = stationCatalogText("station_list_checking")
-        stationCatalogUpdater.update { result ->
-            stationCatalogUpdateRunning = false
-            if (isFinishing || isDestroyed) return@update
-
-            stationCatalogUpdateButton.isEnabled = true
-            stationCatalogUpdateButton.alpha = 1f
-            stationCatalogUpdateLabel.text = stationCatalogText("station_list_update")
-            refreshStationPickerAfterCatalogUpdate(
-                previousSelectedName,
-                previousSelectedWmo,
-                queryBeforeUpdate
-            )
-
-            stationCatalogUpdateStatus.text = when (result.status) {
-                StationCatalogUpdateStatus.UPDATED ->
-                    String.format(Locale.US, stationCatalogText("station_list_update_success"), result.stationCount) +
-                        "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
-                StationCatalogUpdateStatus.UNCHANGED ->
-                    String.format(Locale.US, stationCatalogText("station_list_update_unchanged"), result.stationCount) +
-                        "\n" + stationCatalogLastUpdatedLabel(result.timestampMillis)
-                StationCatalogUpdateStatus.FAILED ->
-                    stationCatalogText("station_list_update_failed") + "\n" + stationCatalogLastUpdatedLabel()
-            }
-        }
-    }
-
-    private fun refreshStationPickerAfterCatalogUpdate(
-        previousSelectedName: String?,
-        previousSelectedWmo: String?,
-        queryBeforeUpdate: String
-    ) {
-        val currentQuery = stationField.text?.toString().orEmpty()
-        val queryChangedDuringUpdate = currentQuery != queryBeforeUpdate
-        val currentRecord = selectedStationName?.let { StationData.recordForName(it) }
-        val preferredWmo = selectedStationWmo ?: previousSelectedWmo
-            ?.takeIf { !queryChangedDuringUpdate && selectedStationName == previousSelectedName }
-        val recordToKeep = currentRecord ?: preferredWmo?.let { StationData.recordForWmo(it) }
-
-        stationAdapter = StationNameAdapter(this, stationDisplayNames(), R.layout.language_station_dropdown_item)
-        stationField.setAdapter(stationAdapter)
-
-        val textToRestore = if (recordToKeep != null) {
-            selectedStationName = recordToKeep.name
-            selectedStationWmo = recordToKeep.wmo
-            selectedStationDisplayName()
-        } else {
-            if (selectedStationName != null || (!queryChangedDuringUpdate && previousSelectedName != null)) {
-                selectedStationName = null
-                selectedStationWmo = null
-                ""
-            } else {
-                selectedStationName = null
-                selectedStationWmo = null
-                currentQuery
-            }
-        }
-        stationField.setText(textToRestore, false)
-        stationHintView.visibility = if (textToRestore.isEmpty()) View.VISIBLE else View.INVISIBLE
-        updateContinueState()
     }
 
     private fun openStationDropdown() {
@@ -476,7 +309,6 @@ class LanguageActivity : BaseActivity() {
     private fun setSelectedStation(name: String) {
         if (name !in StationData.names) return
         selectedStationName = name
-        selectedStationWmo = StationData.recordForName(name)?.wmo
         stationField.setText(selectedStationDisplayName(), false)
         stationHintView.visibility = View.INVISIBLE
         updateContinueState()
