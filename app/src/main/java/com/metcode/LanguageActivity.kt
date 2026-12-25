@@ -21,8 +21,8 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 
 /**
- * First launch only: choose the app language. The phone language is preselected (like Telegram), tapping the other
- * language changes the page text and direction at once, and Continue saves the choice and opens the opening screen.
+ * First launch only: the phone language sets the initial display language, but the user must explicitly select a
+ * language card and a station before Continue saves the choices and opens the opening screen.
  */
 class LanguageActivity : BaseActivity() {
 
@@ -253,7 +253,7 @@ class LanguageActivity : BaseActivity() {
         renderer = {
             val fa = selected == "fa"
             title.text = if (fa) "زبان و ایستگاه خود را انتخاب کنید" else "Choose your language and station"
-            continueButton.text = if (fa) "\\u0627\\u062F\\u0627\\u0645\\u0647" else "Continue"
+            continueButton.text = if (fa) "\u0627\u062F\u0627\u0645\u0647" else "Continue"
             ver.text = String.format(java.util.Locale.US, if (fa) "نسخه %s" else "Version %s", version)
             root.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             stationRow.layoutDirection = if (fa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
