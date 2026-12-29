@@ -312,7 +312,8 @@ object Updater {
 
     private fun isTrustedFinalAssetUrl(url: URL): Boolean {
         if (!url.protocol.equals("https", true)) return false
-        return url.host.equals("github.com", true) ||
+        return (url.host.equals("github.com", true) &&
+            url.path.startsWith("/Saeid008/MetCode/releases/download/")) ||
             url.host.equals("release-assets.githubusercontent.com", true)
     }
 
