@@ -295,7 +295,7 @@ object Updater {
         } catch (_: Exception) {
             throw UpdateException("checksum_unavailable")
         }
-        val match = Regex("""^\\s*([0-9a-fA-F]{64})(?:\\s+[*]?[^\\r\\n]+)?\\s*$""")
+        val match = Regex("""^\s*([0-9a-fA-F]{64})(?:\s+[*]?[^\r\n]+)?\s*$""")
             .matchEntire(content)
             ?: throw UpdateException("bad_checksum_file")
         return match.groupValues[1].lowercase(Locale.US)
