@@ -57,7 +57,8 @@ object Updater {
 
     fun check(a: Activity, listener: Listener) {
         val repo = TextConfig.read(a, "app_config.txt")["update_repo"].orEmpty().trim()
-        if (repo.isEmpty()) {
+        // This app only accepts releases from its own official repository.
+        if (!repo.equals("Saeid008/MetCode", ignoreCase = true)) {
             ui(a) { listener.onFailure("no_repo") }
             return
         }
@@ -93,6 +94,9 @@ object Updater {
                 file = outputFile
                 if (outputFile.exists()) outputFile.delete()
 
+                if (!isTrustedReleaseAssetUrl(update.apkUrl)) {
+                    throw UpdateException("untrusted_url")
+                }
                 val downloadConnection = URL(update.apkUrl).openConnection() as HttpURLConnection
                 connection = downloadConnection
                 downloadConnection.connectTimeout = 15000
@@ -101,6 +105,9 @@ object Updater {
                 downloadConnection.setRequestProperty("User-Agent", "MetCode Android Updater")
                 val response = downloadConnection.responseCode
                 if (response !in 200..299) throw IOException("HTTP " + response)
+                if (!isTrustedFinalAssetUrl(downloadConnection.url)) {
+                    throw UpdateException("untrusted_url")
+                }
 
                 val total = downloadConnection.contentLength.toLong()
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -132,8 +139,13 @@ object Updater {
                 }
 
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                val expected = update.shaUrl?.let { fetchSha(it) }
-                if (expected != null && !expected.equals(actual, true)) {
+                // A missing, unreachable, or malformed checksum must stop the update.
+                val shaUrl = update.shaUrl ?: throw UpdateException("missing_checksum")
+                if (!isTrustedReleaseAssetUrl(shaUrl)) {
+                    throw UpdateException("untrusted_url")
+                }
+                val expected = fetchSha(shaUrl)
+                if (!expected.equals(actual, true)) {
                     throw UpdateException("bad_checksum")
                 }
 
@@ -277,20 +289,54 @@ object Updater {
         false
     }
 
-    private fun fetchSha(url: String): String? = try {
-        Regex("[0-9a-fA-F]{64}").find(httpGet(url))?.value
+    private fun fetchSha(url: String): String {
+        val content = try {
+            httpGet(url)
+        } catch (_: Exception) {
+            throw UpdateException("checksum_unavailable")
+        }
+        val match = Regex("""^\\s*([0-9a-fA-F]{64})(?:\\s+[*]?[^\\r\\n]+)?\\s*$""")
+            .matchEntire(content)
+            ?: throw UpdateException("bad_checksum_file")
+        return match.groupValues[1].lowercase(Locale.US)
+    }
+
+    private fun isTrustedReleaseAssetUrl(raw: String): Boolean = try {
+        val url = URL(raw)
+        url.protocol.equals("https", true) &&
+            url.host.equals("github.com", true) &&
+            url.path.startsWith("/Saeid008/MetCode/releases/download/")
     } catch (_: Exception) {
-        null
+        false
+    }
+
+    private fun isTrustedFinalAssetUrl(url: URL): Boolean {
+        if (!url.protocol.equals("https", true)) return false
+        return url.host.equals("github.com", true) ||
+            url.host.equals("release-assets.githubusercontent.com", true)
     }
 
     private fun httpGet(url: String): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val parsed = URL(url)
+        val isApi = parsed.protocol.equals("https", true) &&
+            parsed.host.equals("api.github.com", true) &&
+            parsed.path == "/repos/Saeid008/MetCode/releases/latest"
+        if (!isApi && !isTrustedReleaseAssetUrl(url)) {
+            throw UpdateException("untrusted_url")
+        }
+        val connection = parsed.openConnection() as HttpURLConnection
         connection.connectTimeout = 15000
         connection.readTimeout = 15000
         connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("User-Agent", "MetCode Android Updater")
         try {
             if (connection.responseCode !in 200..299) throw IOException("HTTP " + connection.responseCode)
+            val finalUrl = connection.url
+            val trustedFinal = finalUrl.protocol.equals("https", true) &&
+                (finalUrl.host.equals("api.github.com", true) ||
+                    finalUrl.host.equals("github.com", true) ||
+                    finalUrl.host.equals("release-assets.githubusercontent.com", true))
+            if (!trustedFinal) throw UpdateException("untrusted_url")
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
