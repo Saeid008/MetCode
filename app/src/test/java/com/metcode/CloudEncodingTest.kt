@@ -60,18 +60,16 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun cloudBaseBelow1500MetresPreventsCavok() {
+    fun cloudBaseBelowFiveThousandFeetPreventsCavok() {
         assertEquals(true, cloudLayerPreventsCavok(1499, "SC4"))
+        assertEquals(true, cloudLayerPreventsCavok(1500, "SC4"))
+        assertEquals(true, cloudLayerPreventsCavok(1523, "SC4"))
     }
 
     @Test
-    fun cloudBaseAt1500MetresAllowsCavokWhenOtherConditionsAreSatisfied() {
-        assertEquals(false, cloudLayerPreventsCavok(1500, "SC4"))
-    }
-
-    @Test
-    fun cloudBaseAbove1500MetresAllowsCavokWhenOtherConditionsAreSatisfied() {
-        assertEquals(false, cloudLayerPreventsCavok(1501, "SC4"))
+    fun cloudBaseAtOrAboveFiveThousandFeetAllowsCavokWhenOtherConditionsAreSatisfied() {
+        assertEquals(false, cloudLayerPreventsCavok(1524, "SC4"))
+        assertEquals(false, cloudLayerPreventsCavok(1525, "SC4"))
     }
 
     @Test
@@ -351,17 +349,19 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun metarCloudBaseHeightsAboveThreeThousandMetresUseThousandFootSteps() {
-        assertEquals("FEW100", MetarEncoder.cloudHeightGroupMeters("FEW", 3300))
-        assertEquals("FEW100", MetarEncoder.cloudHeightGroupMeters("FEW", 3352))
-        assertEquals("SCT110", MetarEncoder.cloudHeightGroupMeters("SCT", 3353))
-        assertEquals("SCT110", MetarEncoder.cloudHeightGroupMeters("SCT", 3600))
+    fun metarCloudBaseHeightsAboveThreeThousandMetresUseThreeHundredMetreSteps() {
+        assertEquals("FEW100", MetarEncoder.cloudHeightGroupMeters("FEW", 3001))
+        assertEquals("FEW110", MetarEncoder.cloudHeightGroupMeters("FEW", 3300))
+        assertEquals("FEW110", MetarEncoder.cloudHeightGroupMeters("FEW", 3352))
+        assertEquals("FEW110", MetarEncoder.cloudHeightGroupMeters("FEW", 3599))
+        assertEquals("SCT120", MetarEncoder.cloudHeightGroupMeters("SCT", 3600))
         assertEquals("BKN180", MetarEncoder.cloudHeightGroupMeters("BKN", 5700))
+        assertEquals("BKN190", MetarEncoder.cloudHeightGroupMeters("BKN", 5850))
         assertEquals("SCT190", MetarEncoder.cloudHeightGroupMeters("SCT", 5999))
-        assertEquals("SCT190", MetarEncoder.cloudHeightGroupMeters("SCT", 6000))
-        assertEquals("SCT190", MetarEncoder.cloudHeightGroupMeters("SCT", 6095))
-        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6096))
-        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6300))
+        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6000))
+        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6100))
+        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6299))
+        assertEquals("SCT210", MetarEncoder.cloudHeightGroupMeters("SCT", 6300))
     }
 
     @Test
@@ -437,7 +437,115 @@ class CloudEncodingTest {
             )
         }
 
-        assertEquals(listOf("FEW040", "SCT190"), groups)
+        assertEquals(listOf("FEW040", "SCT200"), groups)
+    }
+
+    @Test
+    fun metarExampleOneReportsOnlyFirstAndSecondLayers() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "FS,FC7", 300),
+            CloudTypes.CloudLayer("3", "AC3", 2400),
+            CloudTypes.CloudLayer("4", "CS6", 5700)
+        )
+        val groups = MetarEncoder.selectCloudLayers(layers).map { MetarEncoder.cloudLayerGroup(it) }
+        assertEquals(listOf("FEW010", "SCT080"), groups)
+    }
+
+    @Test
+    fun metarExampleTwoSelectsCbAndNextLayerAboveFourOktas() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "FS,FC7", 450),
+            CloudTypes.CloudLayer("3", "CB3", 1200),
+            CloudTypes.CloudLayer("4", "AC3", 2700),
+            CloudTypes.CloudLayer("5", "CS6", 5400)
+        )
+        val groups = MetarEncoder.selectCloudLayers(layers).map { MetarEncoder.cloudLayerGroup(it) }
+        assertEquals(listOf("FEW015", "SCT040CB", "BKN180"), groups)
+    }
+
+    @Test
+    fun metarExampleThreeAddsCbAsExtraLayerWhenItsAmountDoesNotMeetSecondLayerThreshold() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "FS,FC7", 150),
+            CloudTypes.CloudLayer("2", "CB9", 750),
+            CloudTypes.CloudLayer("4", "AS1", 2400),
+            CloudTypes.CloudLayer("8", "CS6", 5100)
+        )
+        val groups = MetarEncoder.selectCloudLayers(layers).map { MetarEncoder.cloudLayerGroup(it) }
+        assertEquals(listOf("FEW005", "FEW025CB", "SCT080", "OVC170"), groups)
+    }
+
+    @Test
+    fun metarMergesCollocatedCbAndTcuAndUsesTheirCombinedAmount() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("3", "CU2", 1500),
+            CloudTypes.CloudLayer("1", "CB9", 1500)
+        )
+        val selected = MetarEncoder.selectCloudLayers(layers)
+        assertEquals(1, selected.size)
+        assertEquals("4", selected.single().amount)
+        assertEquals("CB9", selected.single().typeLabel)
+        assertEquals(listOf("SCT050CB"), selected.map { MetarEncoder.cloudLayerGroup(it) })
+    }
+
+    @Test
+    fun metarKeepsCbAndTcuSeparateWhenTheirBaseHeightsDiffer() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("3", "CU2", 1500),
+            CloudTypes.CloudLayer("1", "CB9", 1800)
+        )
+        assertEquals(
+            listOf("SCT050TCU", "FEW060CB"),
+            MetarEncoder.selectCloudLayers(layers).map { MetarEncoder.cloudLayerGroup(it) }
+        )
+    }
+
+    @Test
+    fun metarSupportsIrimoAwosPartialCloudDetectionExamples() {
+        assertEquals("BKN///", MetarEncoder.cloudLayerGroup(
+            CloudTypes.CloudLayer("5", "-", null)
+        ))
+        assertEquals("///015", MetarEncoder.cloudLayerGroup(
+            CloudTypes.CloudLayer("/", "-", 450)
+        ))
+        assertEquals("///CB", MetarEncoder.cloudLayerGroup(
+            CloudTypes.CloudLayer("/", "CB3", null)
+        ))
+    }
+
+    @Test
+    fun metarNscRequiresKnownBasesAtOrAboveFiveThousandFeetAndNoConvection() {
+        assertEquals(true, MetarEncoder.shouldReportNsc(
+            listOf(CloudTypes.CloudLayer("4", "CS6", 1524))
+        ))
+        assertEquals(false, MetarEncoder.shouldReportNsc(
+            listOf(CloudTypes.CloudLayer("4", "CS6", 1523))
+        ))
+        assertEquals(false, MetarEncoder.shouldReportNsc(
+            listOf(CloudTypes.CloudLayer("4", "CB3", 3000))
+        ))
+        assertEquals(false, MetarEncoder.shouldReportNsc(
+            listOf(CloudTypes.CloudLayer("4", "CS6", null))
+        ))
+        assertEquals(false, MetarEncoder.shouldReportNsc(
+            listOf(CloudTypes.CloudLayer("4", "/", 3000))
+        ))
+    }
+
+    @Test
+    fun cavokCloudThresholdUsesTheMetricEquivalentOfFiveThousandFeet() {
+        assertEquals(true, cloudLayerPreventsCavok(1523, "CS6"))
+        assertEquals(false, cloudLayerPreventsCavok(1524, "CS6"))
+        assertEquals(true, cloudLayerPreventsCavok(null, "CS6"))
+        assertEquals(true, cloudLayerPreventsCavok(3000, "CB3"))
+        assertEquals(true, cloudLayerPreventsCavok(3000, "CU2"))
+        assertEquals(true, cloudLayerPreventsCavok(3000, "/"))
+    }
+
+    @Test
+    fun verticalVisibilityReportsUnknownHeightAsSlashes() {
+        assertEquals("VV///", MetarEncoder.verticalVisibilityGroup(null))
+        assertEquals("VV015", MetarEncoder.verticalVisibilityGroup(450))
     }
 
     @Test

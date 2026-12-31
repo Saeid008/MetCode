@@ -43,20 +43,14 @@ object MetarEncoder {
     }
 
     /**
-     * Selects the cloud layers that belong in an FM-15 METAR cloud report.
-     *
-     * WMO-No. 306, FM 15, Regulation 15.9.1.4:
-     *  - first group: lowest individual layer, regardless of amount;
-     *  - second group: next higher layer covering more than 2 oktas;
-     *  - third group: next higher layer covering more than 4 oktas;
-     *  - additionally: every observed significant convective layer (CB/TCU)
-     *    not already selected by one of the three main criteria.
-     *
-     * The returned groups are ordered from the lowest to the highest base.
-     * This affects METAR only; SYNOP cloud groups and CL/CM/CH/Nh are unchanged.
+     * Selects METAR layers according to the IRIMO rules: the lowest layer,
+     * the next higher layer with more than 2 oktas, and the next higher layer
+     * with more than 4 oktas. Significant CB/TCU not otherwise selected are
+     * added. Collocated CB and TCU are first combined and reported as CB.
      */
     fun selectCloudLayers(layers: List<CloudTypes.CloudLayer>): List<CloudTypes.CloudLayer> {
-        val ordered = layers.withIndex()
+        val mergedLayers = mergeCollocatedCbTcuLayers(layers)
+        val ordered = mergedLayers.withIndex()
             .sortedBy { it.value.heightM ?: Int.MAX_VALUE }
 
         if (ordered.isEmpty()) return emptyList()
@@ -64,24 +58,20 @@ object MetarEncoder {
         fun oktas(indexed: IndexedValue<CloudTypes.CloudLayer>): Int =
             CloudTypes.amountToOktas(indexed.value.amount) ?: 0
 
-        // "TR" has no direct METAR amount code. It must not occupy one of the
-        // three ordinary cloud-layer slots, but CB/TCU at trace amount remains
-        // reportable as a significant convective cloud.
-        val ordinaryLayers = ordered.filter { it.value.amount != "TR" }
+        // Trace and zero-amount entries do not occupy ordinary layer slots.
+        // An unknown amount may still be the lowest reported layer.
+        val ordinaryLayers = ordered.filter { it.value.amount != "TR" && it.value.amount != "0" }
         val selectedOriginalIndexes = mutableSetOf<Int>()
 
         if (ordinaryLayers.isNotEmpty()) {
-            // First ordinary group: lowest layer, regardless of amount.
             selectedOriginalIndexes += ordinaryLayers.first().index
 
-            // Second ordinary group: next higher layer with more than 2 oktas.
             val secondPosition = ordinaryLayers.indices.firstOrNull { position ->
                 position > 0 && oktas(ordinaryLayers[position]) > 2
             } ?: -1
             val second = ordinaryLayers.getOrNull(secondPosition)
             if (second != null) selectedOriginalIndexes += second.index
 
-            // Third ordinary group: next higher layer with more than 4 oktas.
             val thirdSearch = if (secondPosition >= 0) {
                 ordinaryLayers.drop(secondPosition + 1)
             } else {
@@ -91,8 +81,6 @@ object MetarEncoder {
             if (third != null) selectedOriginalIndexes += third.index
         }
 
-        // CB and TCU are reported in addition to the three ordinary groups,
-        // whether or not their amount met the normal layer-selection criteria.
         ordered.forEach { indexed ->
             if (metarCloudSuffix(indexed.value.typeLabel).isNotEmpty()) {
                 selectedOriginalIndexes += indexed.index
@@ -101,6 +89,88 @@ object MetarEncoder {
 
         return ordered.filter { it.index in selectedOriginalIndexes }.map { it.value }
     }
+
+    /**
+     * IRIMO 3.3.8: if CB and TCU bases coincide, their amounts are combined
+     * and only CB is retained as the reported type. If either amount is
+     * unknown, the combined amount is reported as unknown.
+     */
+    private fun mergeCollocatedCbTcuLayers(
+        layers: List<CloudTypes.CloudLayer>
+    ): List<CloudTypes.CloudLayer> {
+        val consumed = mutableSetOf<Int>()
+        val result = mutableListOf<CloudTypes.CloudLayer>()
+
+        for (index in layers.indices) {
+            if (index in consumed) continue
+            val layer = layers[index]
+            val height = layer.heightM
+            val suffix = metarCloudSuffix(layer.typeLabel)
+
+            if (height != null && (suffix == "CB" || suffix == "TCU")) {
+                val collocated = layers.withIndex().filter { indexed ->
+                    indexed.index !in consumed &&
+                        indexed.value.heightM == height &&
+                        metarCloudSuffix(indexed.value.typeLabel) in setOf("CB", "TCU")
+                }
+                val hasCb = collocated.any { metarCloudSuffix(it.value.typeLabel) == "CB" }
+                val hasTcu = collocated.any { metarCloudSuffix(it.value.typeLabel) == "TCU" }
+
+                if (hasCb && hasTcu) {
+                    consumed += collocated.map { it.index }
+                    val amounts = collocated.map { CloudTypes.amountToOktas(it.value.amount) }
+                    val combinedAmount = if (amounts.all { it != null }) {
+                        amounts.filterNotNull().sum().coerceAtMost(8).toString()
+                    } else {
+                        "/"
+                    }
+                    val cbLayer = collocated.first { metarCloudSuffix(it.value.typeLabel) == "CB" }.value
+                    result += CloudTypes.CloudLayer(combinedAmount, cbLayer.typeLabel, height)
+                    continue
+                }
+            }
+
+            consumed += index
+            result += layer
+        }
+
+        return result
+    }
+
+    /**
+     * Encodes a METAR cloud layer, including IRIMO AWOS partial-detection
+     * examples: amount-only BKN///, height-only ///015, and convective-type-
+     * only ///CB. A missing cloud type is not inferred.
+     */
+    fun cloudLayerGroup(layer: CloudTypes.CloudLayer): String {
+        val oktas = CloudTypes.amountToOktas(layer.amount)?.takeIf { it > 0 }
+        val amountCode = oktas?.let(::cloudAmountCode) ?: "///"
+        val suffix = metarCloudSuffix(layer.typeLabel)
+        if (amountCode == "///" && layer.heightM == null && suffix.isNotEmpty()) {
+            return "///$suffix"
+        }
+        val unknownTypeSuffix = if (
+            layer.typeLabel.trim() == "/" && oktas != null && layer.heightM != null
+        ) "///" else ""
+        return cloudHeightGroupMeters(amountCode, layer.heightM, suffix + unknownTypeSuffix)
+    }
+
+    /**
+     * NSC applies only when every cloud base is known and at or above 5000 ft
+     * (1524 m), no CB/TCU is present, and the sky is not obscured.
+     */
+    fun shouldReportNsc(layers: List<CloudTypes.CloudLayer>): Boolean {
+        if (layers.isEmpty()) return false
+        return layers.all { layer ->
+            val type = layer.typeLabel.trim()
+            layer.heightM != null &&
+                layer.heightM >= MIN_CLOUD_BASE_METRES &&
+                type.isNotEmpty() && type != "-" && type != "/" &&
+                metarCloudSuffix(type).isEmpty()
+        }
+    }
+
+    const val MIN_CLOUD_BASE_METRES = 1524
 
     /**
      * Cloud group, height in feet. METAR only ever writes a type suffix for
@@ -115,21 +185,15 @@ object MetarEncoder {
     }
 
     /**
-     * Cloud group with the base height supplied in metres by the app UI.
-     * Up to 3000 m, the METAR reporting scale is 30 m (100 ft), rounded down.
-     * Above 10 000 ft, the high-altitude reporting scale uses 1000-ft
-     * steps. Convert metric input internally only to determine that output
-     * code; the user never enters or stores feet. A missing base is ///.
+     * Cloud base height supplied in metres by the app UI, encoded according
+     * to IRIMO 7.2.8. Heights through 3000 m use 30 m steps; heights above
+     * 3000 m use 300 m steps. Values are always rounded down.
      */
     fun cloudHeightGroupMeters(amountCode: String, heightM: Int?, cloudType: String = ""): String {
         val heightCode = when {
             heightM == null || heightM < 0 -> "///"
             heightM <= 3000 -> "%03d".format((heightM / 30).coerceAtMost(100))
-            else -> {
-                val heightFt = heightM.toLong() * 10_000L / 3048L
-                val thousandsOfFeet = (heightFt / 1000L).toInt().coerceAtLeast(10)
-                "%03d".format(thousandsOfFeet * 10)
-            }
+            else -> "%03d".format((heightM / 300) * 10)
         }
         return "$amountCode$heightCode$cloudType"
     }
@@ -176,6 +240,7 @@ object MetarEncoder {
         return visM >= 10000 && (lowestCloudFt == null || lowestCloudFt >= 5000) && !significantWeather
     }
 
-    /** Vertical visibility group, e.g. VV002 (hundreds of feet). */
-    fun verticalVisibilityGroup(vvM: Int): String = "VV%03d".format(vvM / 30)
+    /** Vertical visibility in metres; an unobserved value is reported as VV///. */
+    fun verticalVisibilityGroup(vvM: Int?): String =
+        if (vvM == null || vvM < 0) "VV///" else "VV%03d".format((vvM / 30).coerceAtMost(999))
 }

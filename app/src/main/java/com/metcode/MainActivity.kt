@@ -3067,14 +3067,25 @@ class MainActivity : BaseActivity() {
         val ir = if (hour != null) spinnerText(binding.spIR).toIntOrNull() else null
 
         val layers = readCloudLayers()
-        val validLayers = layers.filter { l ->
-            val k = CloudTypes.amountToOktas(l.amount)
-            k != null && k > 0 && CloudTypes.legend.containsKey(l.typeLabel)
+        // SYNOP derivation requires a recognized amount and cloud genus.
+        val validLayers = layers.filter { layer ->
+            val oktas = CloudTypes.amountToOktas(layer.amount)
+            oktas != null && oktas > 0 && CloudTypes.legend.containsKey(layer.typeLabel)
+        }
+        // METAR also accepts the partial AWOS observations shown in the IRIMO
+        // manual: amount-only, height-only, and convective-type-only layers.
+        val metarLayers = layers.filter { layer ->
+            val amount = CloudTypes.amountToOktas(layer.amount)
+            amount != 0 && (
+                (amount != null && amount > 0) ||
+                    layer.heightM != null ||
+                    MetarEncoder.metarCloudSuffix(layer.typeLabel).isNotEmpty()
+                )
         }
         val cloud = CloudTypes.derive(layers, n)
 
         currentSynop = buildSynop(day, hour, hr, ir, synopCode, dry, wet, rh, dewPoint, qfe, qff, dd, ff, variable, visM, n, h, ix, validLayers, cloud)
-        currentMetar = buildMetar(day, hour, metarCode, dry, dewPoint, qnh, qnhInch, dd, ffExact, gustExact, variable, visM, n, ix, validLayers)
+        currentMetar = buildMetar(day, hour, metarCode, dry, dewPoint, qnh, qnhInch, dd, ffExact, gustExact, variable, visM, n, ix, metarLayers)
         // the codes always read left to right, also in Persian
         for (tv in listOf(binding.tvSynopOut, binding.tvMetarOut)) {
             tv.layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -3193,7 +3204,7 @@ class MainActivity : BaseActivity() {
     private fun buildMetar(
         day: Int?, hour: Int?, metarCode: String, dry: Double?, dewPoint: Double?, qnh: Double?, qnhInch: Double?,
         dd: Int?, ff: Double?, gust: Double?, variable: Boolean, visM: Int?, n: String, ix: Int,
-        validLayers: List<CloudTypes.CloudLayer>
+        metarLayers: List<CloudTypes.CloudLayer>
     ): String {
         val m = mutableListOf("METAR", metarCode)
         m.add(if (day != null && hour != null) "%02d%02d00Z".format(day, hour) else "//////Z")
@@ -3203,7 +3214,7 @@ class MainActivity : BaseActivity() {
         val weatherGroups = MetarWeather.toMetarGroups(selectedWw, visM)
         val unmappedCurrentWeather = selectedWw.any { MetarWeather.hasUnmappedCurrentWeather(it) }
         val skyObscured = n == "9"
-        val lowOrConvective = validLayers.any { layer ->
+        val lowOrConvective = metarLayers.any { layer ->
             cloudLayerPreventsCavok(layer.heightM, layer.typeLabel)
         }
         if (visM != null && visM >= 10000 && !lowOrConvective && weatherGroups.isEmpty() && !unmappedCurrentWeather && !skyObscured) {
@@ -3211,18 +3222,22 @@ class MainActivity : BaseActivity() {
         } else {
             m.add(if (visM != null) MetarEncoder.visibilityGroup(visM) else "////")
             m.addAll(weatherGroups)
-            if (skyObscured) {
-                binding.etVertVis.int()?.let { m.add(MetarEncoder.verticalVisibilityGroup(it)) }
-            } else if (validLayers.isEmpty()) {
-                if (n == "0") m.add("NSC")
-            } else {
-                for (l in MetarEncoder.selectCloudLayers(validLayers)) {
-                    val oktas = CloudTypes.amountToOktas(l.amount) ?: continue
-                    m.add(MetarEncoder.cloudHeightGroupMeters(
-                        MetarEncoder.cloudAmountCode(oktas),
-                        l.heightM,
-                        MetarEncoder.metarCloudSuffix(l.typeLabel)
-                    ))
+            when {
+                skyObscured -> {
+                    m.add(MetarEncoder.verticalVisibilityGroup(binding.etVertVis.int()))
+                }
+                n == "0" && metarLayers.isEmpty() -> {
+                    // A known clear sky is SKC when CAVOK cannot be used.
+                    m.add("SKC")
+                }
+                MetarEncoder.shouldReportNsc(metarLayers) -> {
+                    // Clouds at/above 5000 ft with no CB/TCU are not significant.
+                    m.add("NSC")
+                }
+                else -> {
+                    for (layer in MetarEncoder.selectCloudLayers(metarLayers)) {
+                        m.add(MetarEncoder.cloudLayerGroup(layer))
+                    }
                 }
             }
         }
@@ -3236,7 +3251,11 @@ class MainActivity : BaseActivity() {
     }
 }
 
-/** Returns whether an observed cloud layer disqualifies CAVOK. Cloud bases are in metres. */
+/** Returns whether a layer disqualifies CAVOK under the IRIMO 5000-ft threshold. */
 internal fun cloudLayerPreventsCavok(heightM: Int?, typeLabel: String): Boolean {
-    return (heightM ?: 0) < 1500 || MetarEncoder.metarCloudSuffix(typeLabel).isNotEmpty()
+    val type = typeLabel.trim()
+    return heightM == null ||
+        heightM < MetarEncoder.MIN_CLOUD_BASE_METRES ||
+        MetarEncoder.metarCloudSuffix(type).isNotEmpty() ||
+        type.isEmpty() || type == "-" || type == "/"
 }
