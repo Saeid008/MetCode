@@ -351,14 +351,74 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun metarCloudBaseHeightsAboveThreeThousandMetresUseThreeHundredMetreSteps() {
-        assertEquals("FEW110", MetarEncoder.cloudHeightGroupMeters("FEW", 3300))
-        assertEquals("SCT120", MetarEncoder.cloudHeightGroupMeters("SCT", 3600))
-        assertEquals("BKN190", MetarEncoder.cloudHeightGroupMeters("BKN", 5700))
+    fun metarCloudBaseHeightsAboveThreeThousandMetresUseThousandFootSteps() {
+        assertEquals("FEW100", MetarEncoder.cloudHeightGroupMeters("FEW", 3300))
+        assertEquals("FEW100", MetarEncoder.cloudHeightGroupMeters("FEW", 3352))
+        assertEquals("SCT110", MetarEncoder.cloudHeightGroupMeters("SCT", 3353))
+        assertEquals("SCT110", MetarEncoder.cloudHeightGroupMeters("SCT", 3600))
+        assertEquals("BKN180", MetarEncoder.cloudHeightGroupMeters("BKN", 5700))
         assertEquals("SCT190", MetarEncoder.cloudHeightGroupMeters("SCT", 5999))
-        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6000))
-        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6299))
-        assertEquals("SCT210", MetarEncoder.cloudHeightGroupMeters("SCT", 6300))
+        assertEquals("SCT190", MetarEncoder.cloudHeightGroupMeters("SCT", 6000))
+        assertEquals("SCT190", MetarEncoder.cloudHeightGroupMeters("SCT", 6095))
+        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6096))
+        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6300))
+    }
+
+    @Test
+    fun mediumCloudPriorityMatchesWmoCodingInstructions() {
+        fun cm(vararg types: String): Int = CloudTypes.derive(
+            types.mapIndexed { index, type ->
+                CloudTypes.CloudLayer("1", type, 3000 + index * 300)
+            }
+        ).cm
+
+        // WMO priority: AC6, AC5 and AC4 precede AC7.
+        assertEquals(6, cm("AC6", "AC7"))
+        assertEquals(5, cm("AC5", "AC7"))
+        assertEquals(4, cm("AC4", "AC7"))
+        assertEquals(7, cm("AC7", "AC3"))
+
+        // AC with AS/NS is code 7, unless AC9 or AC8 takes precedence.
+        assertEquals(7, cm("AC3", "AS1"))
+        assertEquals(8, cm("AC8", "AC6"))
+        assertEquals(9, cm("AC9", "AC8"))
+    }
+
+    @Test
+    fun synopLowestCloudHeightUsesWmoTable1600Boundaries() {
+        val cases = listOf(
+            49 to "0", 50 to "1", 99 to "1", 100 to "2",
+            199 to "2", 200 to "3", 299 to "3", 300 to "4",
+            599 to "4", 600 to "5", 999 to "5", 1000 to "6",
+            1499 to "6", 1500 to "7", 1999 to "7", 2000 to "8",
+            2499 to "8", 2500 to "9"
+        )
+        cases.forEach { (heightM, expected) ->
+            assertEquals("height=$heightM m", expected, CloudTypes.hCodeForHeight(heightM))
+        }
+    }
+
+    @Test
+    fun synopCloudLayerHeightUsesWmoTable1677Boundaries() {
+        val cases = listOf(
+            29 to 0,
+            30 to 1,
+            1500 to 50,
+            1501 to 50,
+            1799 to 50,
+            1800 to 56,
+            9000 to 80,
+            9001 to 80,
+            10499 to 80,
+            10500 to 81,
+            21000 to 88,
+            21001 to 89
+        )
+        cases.forEach { (heightM, expected) ->
+            assertEquals("height=$heightM m", expected, CloudTypes.hshsCode(heightM))
+        }
+        assertEquals("84070", SynopEncoder.groupCloudLayer(4, 0, 6000))
+        assertEquals("84089", SynopEncoder.groupCloudLayer(4, 0, 21001))
     }
 
     @Test

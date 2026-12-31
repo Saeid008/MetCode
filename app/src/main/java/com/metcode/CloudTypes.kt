@@ -125,7 +125,7 @@ object CloudTypes {
                         "AC9" in labels -> 9
                         "AC8" in labels -> 8
                         hasAltocumulus && hasAltostratusOrNimbostratus -> 7
-                        else -> listOf(7, 6, 5, 4, 3, 1, 2)
+                        else -> listOf(6, 5, 4, 7, 3, 1, 2)
                             .firstOrNull { code -> categoryLayers.any { it.third.codeFigure == code } }
                             ?: 0
                     }
@@ -226,6 +226,7 @@ object CloudTypes {
         m <= 1500 -> m / 30
         m < 1800 -> 50
         m <= 9000 -> 50 + m / 300
-        else -> minOf(89, 80 + (m - 9000) / 1500)
+        m <= 21000 -> 80 + (m - 9000) / 1500
+        else -> 89 // Table 1677: code 89 means strictly greater than 21 000 m.
     }
 }
