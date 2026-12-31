@@ -117,9 +117,9 @@ object MetarEncoder {
     /**
      * Cloud group with the base height supplied in metres by the app UI.
      * Up to 3000 m, the METAR reporting scale is 30 m (100 ft), rounded down.
-     * Above 3000 m, the high-altitude reporting scale is 1000 ft; convert
-     * internally only to determine that output code. The user never enters
-     * or stores feet. A missing base is ///, never 000.
+     * Above 10 000 ft, the high-altitude reporting scale uses 1000-ft
+     * steps. Convert metric input internally only to determine that output
+     * code; the user never enters or stores feet. A missing base is ///.
      */
     fun cloudHeightGroupMeters(amountCode: String, heightM: Int?, cloudType: String = ""): String {
         val heightCode = when {

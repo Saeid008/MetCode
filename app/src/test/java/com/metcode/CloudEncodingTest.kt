@@ -437,7 +437,7 @@ class CloudEncodingTest {
             )
         }
 
-        assertEquals(listOf("FEW040", "SCT200"), groups)
+        assertEquals(listOf("FEW040", "SCT190"), groups)
     }
 
     @Test
