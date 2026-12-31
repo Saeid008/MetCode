@@ -343,7 +343,7 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun metarCloudBaseHeightsUseThirtyMetreStepsToTenThousandFeet() {
+    fun metarCloudBaseHeightsUseThirtyMetreStepsToThreeThousandMetres() {
         assertEquals("FEW030", MetarEncoder.cloudHeightGroupMeters("FEW", 900))
         assertEquals("SCT035", MetarEncoder.cloudHeightGroupMeters("SCT", 1050))
         assertEquals("BKN100", MetarEncoder.cloudHeightGroupMeters("BKN", 3000))
@@ -351,11 +351,33 @@ class CloudEncodingTest {
     }
 
     @Test
-    fun metarCloudBaseHeightsAboveTenThousandFeetUseOneThousandFootSteps() {
-        assertEquals("FEW100", MetarEncoder.cloudHeightGroupMeters("FEW", 3300))
-        assertEquals("SCT110", MetarEncoder.cloudHeightGroupMeters("SCT", 3600))
-        // 5 700 m is approximately 18 700 ft, rounded down to 18 000 ft.
-        assertEquals("BKN180", MetarEncoder.cloudHeightGroupMeters("BKN", 5700))
+    fun metarCloudBaseHeightsAboveThreeThousandMetresUseThreeHundredMetreSteps() {
+        assertEquals("FEW110", MetarEncoder.cloudHeightGroupMeters("FEW", 3300))
+        assertEquals("SCT120", MetarEncoder.cloudHeightGroupMeters("SCT", 3600))
+        assertEquals("BKN190", MetarEncoder.cloudHeightGroupMeters("BKN", 5700))
+        assertEquals("SCT190", MetarEncoder.cloudHeightGroupMeters("SCT", 5999))
+        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6000))
+        assertEquals("SCT200", MetarEncoder.cloudHeightGroupMeters("SCT", 6299))
+        assertEquals("SCT210", MetarEncoder.cloudHeightGroupMeters("SCT", 6300))
+    }
+
+    @Test
+    fun sampleCuAndCsLayersEncodeToExpectedMetarCloudGroups() {
+        val layers = listOf(
+            CloudTypes.CloudLayer("1", "CU1", 1200),
+            CloudTypes.CloudLayer("4", "CS6", 6000)
+        )
+
+        val groups = MetarEncoder.selectCloudLayers(layers).map { layer ->
+            val oktas = CloudTypes.amountToOktas(layer.amount)!!
+            MetarEncoder.cloudHeightGroupMeters(
+                MetarEncoder.cloudAmountCode(oktas),
+                layer.heightM,
+                MetarEncoder.metarCloudSuffix(layer.typeLabel)
+            )
+        }
+
+        assertEquals(listOf("FEW040", "SCT200"), groups)
     }
 
     @Test
