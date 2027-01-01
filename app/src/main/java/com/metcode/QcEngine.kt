@@ -18,6 +18,8 @@ data class QcObservation(
 
 data class QcFinding(
     val severity: QcSeverity,
+    val summaryEn: String,
+    val summaryFa: String,
     val messageEn: String,
     val messageFa: String
 )
@@ -100,8 +102,22 @@ object QcEngine {
         if (airTemperature != null && dewPoint != null && dewPoint > airTemperature) {
             findings += QcFinding(
                 QcSeverity.ERROR,
+                "Dew point exceeds air temperature.",
+                "نقطه شبنم بالاتر از دمای هواست.",
                 "Dew point is higher than air temperature.",
                 "دمای نقطه شبنم از دمای هوا بیشتر است."
+            )
+        }
+
+        val windSpeed = current.windSpeedMs
+        val windGust = current.windGustMs
+        if (windSpeed != null && windGust != null && windGust < windSpeed) {
+            findings += QcFinding(
+                QcSeverity.ERROR,
+                "Wind gust is below wind speed.",
+                "تندباد از سرعت باد کمتر است.",
+                "Wind gust is lower than wind speed.",
+                "سرعت تندباد از سرعت باد کمتر است."
             )
         }
 
@@ -154,6 +170,8 @@ object QcEngine {
         val range = "${format(minimum)} to ${format(maximum)}"
         findings += QcFinding(
             QcSeverity.ERROR,
+            "$labelEn outside range ($shown).",
+            "$labelFa خارج از محدوده ($shown).",
             "$labelEn ($shown) is outside the broad QC range ($range).",
             "$labelFa ($shown) خارج از محدوده عمومی کنترل کیفیت ($range) است."
         )
@@ -177,6 +195,8 @@ object QcEngine {
         val threshold = format(limit)
         findings += QcFinding(
             QcSeverity.SUSPECT,
+            "$labelEn changed by $delta $unit.",
+            "تغییر $labelFa: $delta $unit.",
             "$labelEn changed by $delta $unit in $intervalHours hour(s) (WMO screening limit: $threshold $unit). Review both reports.",
             "تغییر $labelFa برابر $delta $unit در $intervalHours ساعت است (حد بررسی WMO: $threshold $unit). هر دو گزارش را بررسی کنید."
         )
