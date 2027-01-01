@@ -3168,9 +3168,9 @@ class MainActivity : BaseActivity() {
         val firstFinding = result.findings.firstOrNull()
         val message = when (result.status) {
             QcStatus.PASS -> Td("qc_pass", "Checks passed", "کنترل‌ها بدون هشدار")
-            QcStatus.SUSPECT -> if (Lang.isFa(this)) firstFinding?.messageFa else firstFinding?.messageEn
-            QcStatus.ERROR -> if (Lang.isFa(this)) firstFinding?.messageFa else firstFinding?.messageEn
-            QcStatus.NO_HISTORY -> Td("qc_no_history", "No comparable report from the previous UTC hour", "گزارش قابل مقایسه‌ای از ساعت قبل UTC وجود ندارد")
+            QcStatus.SUSPECT -> if (Lang.isFa(this)) firstFinding?.summaryFa else firstFinding?.summaryEn
+            QcStatus.ERROR -> if (Lang.isFa(this)) firstFinding?.summaryFa else firstFinding?.summaryEn
+            QcStatus.NO_HISTORY -> Td("qc_no_history", "Previous-hour report unavailable", "گزارش ساعت قبل در دسترس نیست")
         } ?: Td("qc_review", "Review observation", "مشاهده را بررسی کنید")
 
         binding.tvQcIndicator.text = "●"
