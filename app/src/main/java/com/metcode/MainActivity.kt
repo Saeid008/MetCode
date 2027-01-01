@@ -3128,7 +3128,6 @@ class MainActivity : BaseActivity() {
             return
         }
 
-        val currentTime = reportTimeCalendar(day, hour, 0)
         val previousTime = reportTimeCalendar(day, hour, 1)
         val previousReport = ReportStore.find(
             ReportStore.load(this),
@@ -3184,7 +3183,7 @@ class MainActivity : BaseActivity() {
         val result = currentQcResult
         val message = when {
             result == null -> Td("qc_unavailable", "QC is not available for this screen.", "کنترل کیفیت برای این صفحه در دسترس نیست.")
-            result.findings.isNotEmpty() -> result.findings.joinToString("\\n\\n") {
+            result.findings.isNotEmpty() -> result.findings.joinToString("\n\n") {
                 if (Lang.isFa(this)) it.messageFa else it.messageEn
             }
             result.status == QcStatus.NO_HISTORY -> Td(
