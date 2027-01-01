@@ -92,6 +92,17 @@ class QcEngineTest {
     }
 
     @Test
+    fun windGustBelowWindSpeedIsAnError() {
+        val result = QcEngine.evaluate(
+            QcObservation(20.0, 10.0, 60.0, 900.0, 12.0, 8.0),
+            null
+        )
+
+        assertEquals(QcStatus.ERROR, result.status)
+        assertTrue(result.findings.any { it.messageEn.contains("Wind gust is lower") })
+    }
+
+    @Test
     fun valuesOutsideBroadPhysicalRangesAreErrors() {
         val result = QcEngine.evaluate(
             QcObservation(85.0, 10.0, 110.0, 1200.0, 80.0, 160.0),
