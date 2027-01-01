@@ -25,7 +25,7 @@ data class QcFinding(
 data class QcResult(
     val status: QcStatus,
     val findings: List<QcFinding>,
-    val previousReportAvailable: Boolean
+    val temporalComparisonAvailable: Boolean
 )
 
 /**
@@ -126,14 +126,19 @@ object QcEngine {
             )
         }
 
+        val temporalComparisonAvailable = previousHour != null && (
+            (current.airTemperatureC != null && previousHour.airTemperatureC != null) ||
+                (current.dewPointC != null && previousHour.dewPointC != null) ||
+                (current.stationPressureHpa != null && previousHour.stationPressureHpa != null)
+            )
         val status = when {
             findings.any { it.severity == QcSeverity.ERROR } -> QcStatus.ERROR
             findings.any { it.severity == QcSeverity.SUSPECT } -> QcStatus.SUSPECT
-            previousHour == null -> QcStatus.NO_HISTORY
+            !temporalComparisonAvailable -> QcStatus.NO_HISTORY
             else -> QcStatus.PASS
         }
 
-        return QcResult(status, findings, previousHour != null)
+        return QcResult(status, findings, temporalComparisonAvailable)
     }
 
     private fun checkRange(
