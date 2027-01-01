@@ -18,6 +18,15 @@ class QcEngineTest {
     }
 
     @Test
+    fun missingComparableValuesKeepQcInWaitingState() {
+        val current = QcObservation(20.0, null, null, null, null, null)
+        val previous = QcObservation(null, null, null, null, null, null)
+
+        val result = QcEngine.evaluate(current, previous)
+
+        assertEquals(QcStatus.NO_HISTORY, result.status)
+    }
+    @Test
     fun validValuesPassWhenPreviousHourlyReportIsAvailable() {
         val previous = QcObservation(20.0, 12.0, 60.0, 900.0, 3.0, 5.0)
         val current = QcObservation(22.0, 13.0, 58.0, 901.5, 4.0, 6.0)
