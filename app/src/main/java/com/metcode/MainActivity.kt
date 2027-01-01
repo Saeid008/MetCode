@@ -24,6 +24,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.util.TypedValue
 import kotlin.system.exitProcess
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -110,6 +111,7 @@ class MainActivity : BaseActivity() {
 
     private var currentSynop = ""
     private var currentMetar = ""
+    private var currentQcResult: QcResult? = null
     private var pendingUpdate: Updater.UpdateInfo? = null
     private var downloadedUpdateFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -168,6 +170,9 @@ class MainActivity : BaseActivity() {
         setupSimpleSpinners()
         binding.tvSynopOut.setOnClickListener { copyText("SYNOP", currentSynop) }
         binding.tvMetarOut.setOnClickListener { copyText("METAR", currentMetar) }
+        binding.qcStatusRow.setOnClickListener { showQcDetails() }
+        Style.font(this, binding.tvQcIndicator)
+        Style.font(this, binding.tvQcSummary)
         val appPrefs = getSharedPreferences("metcode_prefs", MODE_PRIVATE)
         binding.cbIncludeQnhInch.isChecked = appPrefs.getBoolean("qnh_inch", false)
         binding.cbIncludeQnhInch.setOnCheckedChangeListener { _, on -> appPrefs.edit().putBoolean("qnh_inch", on).apply(); scheduleRefresh() }
@@ -3029,6 +3034,10 @@ class MainActivity : BaseActivity() {
         if (preserveSavedCodes) {
             binding.tvSynopOut.text = currentSynop
             binding.tvMetarOut.text = currentMetar
+            setQcUnavailable(
+                "Saved report is displayed; live QC is not running.",
+                "گزارش ذخیره‌شده نمایش داده می‌شود؛ کنترل زنده اجرا نمی‌شود."
+            )
             return
         }
         if (selectedStationName.isEmpty()) {
@@ -3037,6 +3046,7 @@ class MainActivity : BaseActivity() {
             binding.tvSynopOut.layoutDirection = View.LAYOUT_DIRECTION_INHERIT
             binding.tvSynopOut.text = T("msg_select_station")
             binding.tvMetarOut.text = ""
+            setQcUnavailable("Select a station to run QC.", "برای اجرای کنترل کیفیت، ایستگاه را انتخاب کنید.")
             return
         }
 
@@ -3093,6 +3103,102 @@ class MainActivity : BaseActivity() {
         }
         binding.tvSynopOut.text = currentSynop
         binding.tvMetarOut.text = currentMetar
+        updateQcIndicator(day, hour, dry, dewPoint, rh, qfe, ffExact, gustExact)
+    }
+
+    private fun setQcUnavailable(messageEn: String, messageFa: String) {
+        currentQcResult = null
+        binding.tvQcIndicator.text = "●"
+        binding.tvQcIndicator.setTextColor(Color.rgb(135, 145, 155))
+        binding.tvQcSummary.text = "QC · " + if (Lang.isFa(this)) messageFa else messageEn
+    }
+
+    private fun updateQcIndicator(
+        day: Int?,
+        hour: Int?,
+        airTemperatureC: Double?,
+        dewPointC: Double?,
+        relativeHumidityPercent: Double?,
+        stationPressureHpa: Double?,
+        windSpeedMs: Double?,
+        windGustMs: Double?
+    ) {
+        if (selectedStationName.isEmpty() || day == null || hour == null) {
+            setQcUnavailable("Enter a valid station and report time.", "ایستگاه و زمان معتبر گزارش را وارد کنید.")
+            return
+        }
+
+        val currentTime = reportTimeCalendar(day, hour, 0)
+        val previousTime = reportTimeCalendar(day, hour, 1)
+        val previousReport = ReportStore.find(
+            ReportStore.load(this),
+            selectedStationName,
+            previousTime.get(Calendar.YEAR),
+            previousTime.get(Calendar.MONTH) + 1,
+            previousTime.get(Calendar.DAY_OF_MONTH),
+            previousTime.get(Calendar.HOUR_OF_DAY)
+        )
+        val previousObservation = previousReport?.let { report ->
+            QcObservation(
+                airTemperatureC = report.dry,
+                dewPointC = parseNumber(report.fields.optString("etDP")),
+                relativeHumidityPercent = parseNumber(report.fields.optString("etRH")),
+                stationPressureHpa = report.qfe,
+                windSpeedMs = parseNumber(report.fields.optString("etFf")),
+                windGustMs = parseNumber(report.fields.optString("etGust"))
+            )
+        }
+
+        val currentObservation = QcObservation(
+            airTemperatureC = airTemperatureC,
+            dewPointC = dewPointC,
+            relativeHumidityPercent = relativeHumidityPercent,
+            stationPressureHpa = stationPressureHpa,
+            windSpeedMs = windSpeedMs,
+            windGustMs = windGustMs
+        )
+        val result = QcEngine.evaluate(currentObservation, previousObservation)
+        currentQcResult = result
+
+        val color = when (result.status) {
+            QcStatus.PASS -> Color.rgb(35, 155, 85)
+            QcStatus.SUSPECT -> Color.rgb(215, 155, 25)
+            QcStatus.ERROR -> Color.rgb(205, 55, 55)
+            QcStatus.NO_HISTORY -> Color.rgb(135, 145, 155)
+        }
+        val firstFinding = result.findings.firstOrNull()
+        val message = when (result.status) {
+            QcStatus.PASS -> Td("qc_pass", "Checks passed", "کنترل‌ها بدون هشدار")
+            QcStatus.SUSPECT -> if (Lang.isFa(this)) firstFinding?.messageFa else firstFinding?.messageEn
+            QcStatus.ERROR -> if (Lang.isFa(this)) firstFinding?.messageFa else firstFinding?.messageEn
+            QcStatus.NO_HISTORY -> Td("qc_no_history", "No comparable report from the previous UTC hour", "گزارش قابل مقایسه‌ای از ساعت قبل UTC وجود ندارد")
+        } ?: Td("qc_review", "Review observation", "مشاهده را بررسی کنید")
+
+        binding.tvQcIndicator.text = "●"
+        binding.tvQcIndicator.setTextColor(color)
+        binding.tvQcSummary.text = "QC · $message"
+        binding.qcStatusRow.contentDescription = Td("qc_title", "Quality control", "کنترل کیفیت") + ". " + message
+    }
+
+    private fun showQcDetails() {
+        val result = currentQcResult
+        val message = when {
+            result == null -> Td("qc_unavailable", "QC is not available for this screen.", "کنترل کیفیت برای این صفحه در دسترس نیست.")
+            result.findings.isNotEmpty() -> result.findings.joinToString("\\n\\n") {
+                if (Lang.isFa(this)) it.messageFa else it.messageEn
+            }
+            result.status == QcStatus.NO_HISTORY -> Td(
+                "qc_no_history_detail",
+                "The range and internal checks found no issue in the entered values. The one-hour time-consistency check needs a saved report from the previous UTC hour for this station.",
+                "در مقادیر واردشده، ایرادی در کنترل محدوده و سازگاری داخلی پیدا نشد. برای کنترل تغییرات زمانی یک‌ساعته، گزارش ذخیره‌شدهٔ ساعت قبل UTC همین ایستگاه لازم است."
+            )
+            else -> Td("qc_pass_detail", "No QC issues were detected in the available values.", "در مقادیر موجود، مورد مشکوکی در کنترل کیفیت پیدا نشد.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(Td("qc_title", "Quality control", "کنترل کیفیت"))
+            .setMessage(message)
+            .setPositiveButton(Td("ok", "OK", "باشه"), null)
+            .show()
     }
 
     private fun buildSynop(
